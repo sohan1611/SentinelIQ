@@ -1,76 +1,81 @@
 # SentinelIQ
 
-AI-powered corporate fraud early warning platform for equity analysts, independent investors, and risk professionals. Enter a ticker; SentinelIQ runs five independent forensic analyses and produces a **Corporate Integrity Score (0–100)** plus an analyst-style report.
+SentinelIQ screens public companies for accounting and governance red flags. Search by company name or ticker to get a **Corporate Integrity Score (0–100)**, supporting evidence, and an analyst-style report.
 
-**What it analyzes:** public financial statements (via Yahoo Finance) and news headlines (via RSS). It does **not** analyze SEC filings, earnings call transcripts, or insider transaction data — see [`docs/data-sources.md`](docs/data-sources.md) for the honest breakdown.
+**Live app** · [Open SentinelIQ](https://sentineliq-sohanmandal1611-7709s-projects.vercel.app)
 
----
+## What it analyzes
 
-## Architecture
+- **Yahoo Finance** annual financial statements for the headline financial scores.
+- **SEC EDGAR** XBRL facts for a parallel as-filed forensic score and restatement detection where coverage is available.
+- **SEC 10-K/10-Q MD&A** for narrative consistency, with recent news headlines as a fallback.
+- **RSS news** for governance indicators and news sentiment.
+
+Earnings-call transcripts and insider-transaction data are outside the current pipeline.
+
+## Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 14 App Router, TypeScript, Tailwind CSS |
-| Backend | FastAPI (Python 3.11+), async SQLAlchemy |
-| Database | PostgreSQL (Alembic migrations) |
-| AI | Google Gemini 2.5 Flash (`temperature=0`, pinned model ID) |
-| Finance data | yfinance (Yahoo Finance) |
-| News | feedparser over Google News / Yahoo Finance / Reuters RSS |
-| Auth | JWT + bcrypt |
-| Hosting | Vercel (frontend) + Render free tier (backend + DB) |
+| Frontend | Next.js 15 App Router, TypeScript, Tailwind CSS |
+| Backend | FastAPI, async SQLAlchemy |
+| Database | Neon Postgres, Alembic migrations |
+| AI | Google Gemini 2.5 Flash |
+| Hosting | Vercel frontend, Render paid Starter backend |
 
----
+## Development setup
 
-## Development Setup
-
-**Prerequisites:** Python 3.11+, Node 18+, PostgreSQL running locally or a Neon/Supabase connection string.
+Use Python 3.11+, Node.js 20.19+ or 22.12+, and a local or hosted PostgreSQL database.
 
 ```bash
 # Backend
 cd backend
 python -m venv .venv && .venv/Scripts/activate   # Windows
-# source .venv/bin/activate                       # macOS/Linux
+# source .venv/bin/activate                     # macOS/Linux
 pip install -r requirements.txt
 cp .env.example .env   # fill in DATABASE_URL, GEMINI_API_KEY, SECRET_KEY
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 
-# Frontend (separate terminal)
+# Frontend (separate terminal, from the repository root)
 cd frontend
 npm install
+cp .env.example .env.local
+# Set BACKEND_URL=http://localhost:8000 and PROXY_SHARED_SECRET
+# Use the same generated PROXY_SHARED_SECRET in backend/.env.
 npm run dev
-# → http://localhost:3000
+# http://localhost:3000
 ```
 
-The backend API is at `http://localhost:8000`. The OpenAPI docs are at `http://localhost:8000/docs`.
+The backend serves OpenAPI docs at `http://localhost:8000/docs`. Run `npm test` and `npx tsc --noEmit` from `frontend/`, and `python -m pytest tests/ -q` from `backend/`.
 
----
+## Scoring and limits
+
+| Module | Weight | Signal source |
+|---|---:|---|
+| Financial Quality (Revenue Quality and Debt Stress) | 33.3% | Yahoo Finance |
+| Cash Flow Integrity | 22.2% | Yahoo Finance |
+| Governance | 16.7% | RSS headlines analyzed by Gemini |
+| Earnings Quality | 16.7% | Yahoo Finance |
+| News Sentiment | 11.1% | RSS headlines scored by VADER |
+| Narrative Consistency (experimental) | 0% | SEC MD&A with a headline fallback |
+
+**Risk bands** · 0–20 Severe · >20–40 High · >40–60 Moderate · >60–80 Low · >80–100 Strong integrity
+
+Free accounts can run **5 fresh analyses per UTC calendar month** and watch **10 companies**.
 
 ## Documentation
 
-| Doc | Contents |
+| Document | Contents |
 |---|---|
-| [`docs/data-sources.md`](docs/data-sources.md) | Exactly where every input comes from and what that means for the fraud-detection claims |
-| [`docs/scoring-methodology.md`](docs/scoring-methodology.md) | All five forensic algorithms and the weight formula |
-| [`docs/architecture.md`](docs/architecture.md) | System design, key ADRs, component map |
-| [`docs/api-reference.md`](docs/api-reference.md) | All REST endpoints with request/response shapes |
-| [`docs/deployment.md`](docs/deployment.md) | Render + Vercel deployment playbook |
-| `CLAUDE.md` | Full project constitution (algorithms, design system, decisions) |
+| [Data sources](docs/data-sources.md) | Provenance and coverage |
+| [Scoring methodology](docs/scoring-methodology.md) | Formulas, weights, and confidence |
+| [Architecture](docs/architecture.md) | Components, request flow, and decisions |
+| [API reference](docs/api-reference.md) | REST endpoints and response shapes |
+| [Deployment](docs/deployment.md) | Hosting configuration and relaunch checklist |
+| [Data retention and incident response](docs/data-retention-incident-response.md) | Account deletion, retention, and failure modes |
+| [CLAUDE.md](CLAUDE.md) | Project rules and phase history |
 
----
+SentinelIQ provides a screening signal. Its output is neither investment advice nor an accusation.
 
-## Scoring
-
-The Corporate Integrity Score is a weighted average of five forensic modules:
-
-| Module | Weight | Signal source |
-|---|---|---|
-| Revenue Quality | 33.3% | yfinance financials |
-| Cash Flow Integrity | 22.2% | yfinance financials |
-| Governance | 16.7% | News headlines → Gemini |
-| Earnings Quality | 16.7% | yfinance financials |
-| News Tone | 11.1% | RSS sentiment |
-
-Narrative Consistency is computed and displayed but carries **zero weight** until a real transcript pipeline exists (Horizon 2 — see `FUTURE_ARCHITECTURE.md`).
-
-**0–20 Severe risk · 21–40 High · 41–60 Moderate · 61–80 Low · 81–100 Strong integrity**
+**Report an issue** · [GitHub issues](https://github.com/sohan1611/SentinelIQ/issues)

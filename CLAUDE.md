@@ -933,6 +933,64 @@ Amendments are explicit and dated — never silent behavioral changes inside a f
 > designed — the tool distinguishes "expected gap" from "broken" rather than crying wolf.
 > Backend suite: 316 passed (was 308).
 
+> **Phase 69 amendment (2026-12-10):** launch readiness — a full user-facing audit while the
+> Vercel account was down, so the site reopens (2027-01-02) as something a first-time visitor
+> can actually use. Implementation delegated to Codex (work orders 10–13 in
+> `.agents/collab-log.md`); every item verified by Claude in a real browser against a local
+> Postgres, not just by the suites.
+>
+> **Same-origin API proxy (the headline fix).** The auth cookie was set cross-site
+> (`SameSite=None`) by the Render origin, which Safari/iOS, Brave and incognito Chrome block
+> as a third-party cookie — for those visitors login silently did nothing. The browser now
+> calls relative `/api/v1/*`; `frontend/middleware.ts` rewrites to `BACKEND_URL` (falls back to
+> `NEXT_PUBLIC_API_URL`), strips any client-supplied `x-sentineliq-*` headers and adds
+> `x-sentineliq-proxy-key` (`PROXY_SHARED_SECRET`) + `x-sentineliq-client-ip`. The cookie is now
+> first-party. Because every request now reaches Cloudflare/Render from Vercel's IPs,
+> `client_ip()` trusts `x-sentineliq-client-ip` **only** when the key matches
+> (`hmac.compare_digest`); otherwise the Phase 63 order is unchanged. An unset secret on either
+> side degrades safely (rate-limit buckets become per-Vercel-IP, nothing breaks).
+> `next.config.js` sets `skipTrailingSlashRedirect` so FastAPI's trailing-slash routes survive.
+>
+> **Honesty fixes.** The landing page's "case studies" showed fabricated scores (Enron 28,
+> Wirecard 22, Satyam 31, Luckin 19) and claimed "no account required". Replaced with the two
+> real backtests and what they miss (Enron 78.1 LOW — off-balance-sheet debt invisible to the
+> modules; Wirecard 60.0 MODERATE). Forgot-password / verify-email pages that simulated
+> success, a fake support address and "team notified" error copy, `href="#"` legal links, a
+> Pro-plan claim and fake notification toggles were all removed or made truthful. Support
+> links use `NEXT_PUBLIC_SUPPORT_EMAIL` or fall back to the public GitHub issues page.
+>
+> **New/changed endpoints:** `PATCH /auth/me` (name), `POST /auth/change-password` (verifies
+> current password under a row lock, revokes the old jti, issues a new cookie),
+> `DELETE /auth/me` (password-confirmed; deletes the user's `watchlist_alerts`, `watchlist`,
+> `analysis_runs`, `audit_logs` rows, the user, and the org if now empty; company-scoped analysis
+> data is retained), `GET /analysis/usage` (`used/limit/remaining/resets_at/tier`).
+> `LIMIT_REACHED` now states the UTC reset date. `POST /watchlist` enforces
+> `WATCHLIST_LIMIT = 10` for free users (403 `WATCHLIST_LIMIT`) — the Plan tab already promised
+> this cap but nothing enforced it. `GET /company/search` escapes LIKE wildcards and, when the DB
+> has fewer than 10 matches, merges `yfinance.Search` equity results (6s timeout, 6h cache) —
+> "Apple" previously returned nothing because only stored companies were searched. Results are
+> `CompanySearchResult` (`id` nullable, `in_database`); exchange codes map to display names
+> (`NMS` → `NASDAQ`).
+>
+> **Signal quality.** `restatement_detector` only flags amendments within 5 years of the latest
+> reported period and with ≥0.5% divergence (AAPL showed 12 flags, one a 0.0% change, from
+> 2007–09 beside a 95.1 score), and describes them in words and money. The report prompt now
+> asks for `- ` bullets; `ReportSection` also normalises the inline em-dash bullets in reports
+> stored before this change.
+>
+> **UI.** Integrity gauge arc geometry fixed (it drew a sliver); score cards no longer clip;
+> company tabs/header, compare and watchlist no longer scroll the page sideways at 375px
+> (including `ChartFrame`'s `sr-only` table, which stretched the document because tables ignore
+> `sr-only` sizing); stale "News Tone" labels removed; narrative headings follow
+> `module_details.narrative.source`; quota shown under Run Analysis; `useAnalysis` no longer
+> fires `onComplete` twice; logged-out search sends visitors to `/register?next=…` and
+> login/register honour a validated `next` (`lib/utils/safeNext.ts`); `/design-system` is
+> `notFound()` in production.
+>
+> **Owner actions before relaunch** (full checklist in `docs/deployment.md`): set the same random
+> `PROXY_SHARED_SECRET` on Vercel and Render, `BACKEND_URL` on Vercel, a real-contact
+> `SEC_EDGAR_USER_AGENT` on Render; verify in Safari; re-run showcase analyses.
+
 ---
 
 ## Git Commit Identity — MANDATORY
@@ -1032,7 +1090,7 @@ The core USP: instead of predicting stock prices, it answers
 
 | Layer | Technology | Notes |
 |---|---|---|
-| Frontend | Next.js 14 (App Router) | TypeScript |
+| Frontend | Next.js 15 (App Router) | TypeScript; `/api/v1` proxied same-origin (Phase 69) |
 | Styling | Tailwind CSS | Custom color config required |
 | Charts | Chart.js | Custom styled — no default theming |
 | Backend | FastAPI (Python 3.11+) | Async with asyncpg |
@@ -1130,8 +1188,11 @@ ACCESS_TOKEN_EXPIRE_MINUTES=60
 
 ### Frontend (frontend/.env.local)
 ```
-NEXT_PUBLIC_API_URL=http://localhost:8000
+BACKEND_URL=http://localhost:8000          # proxy target (falls back to NEXT_PUBLIC_API_URL)
+PROXY_SHARED_SECRET=same-value-as-backend  # optional locally
+NEXT_PUBLIC_SUPPORT_EMAIL=                 # optional; else GitHub issues link
 ```
+Backend additionally reads `PROXY_SHARED_SECRET` and `SEC_EDGAR_USER_AGENT` (Phase 69).
 
 ---
 
@@ -1458,11 +1519,15 @@ GET    /health/db                   deep DB connectivity probe, no auth — manu
 POST   /auth/register              create user, return JWT
 POST   /auth/login                 OAuth2 form, return JWT
 GET    /auth/me                    current user profile
+PATCH  /auth/me                    update full_name  [Phase 69]
+POST   /auth/change-password       verify current, rotate token  [Phase 69]
+DELETE /auth/me                    password-confirmed self-service deletion  [Phase 69]
 
-GET    /company/search?q=          ILIKE search, max 10 results — auth required
+GET    /company/search?q=          DB ILIKE + Yahoo name search, max 10 — auth required
 GET    /company/{ticker}           company metadata, creates if new — auth required
 
 POST   /analysis/run                       check free limit, trigger background task
+GET    /analysis/usage                     monthly quota used/remaining/reset  [Phase 69]
 GET    /analysis/{id}/status               status + stage + elapsed (polled every 3s) — auth required
 GET    /analysis/company/{ticker}          latest completed result + red flags — auth required
 GET    /analysis/company/{ticker}/history  score history, oldest first, for trend chart — auth required
@@ -1471,7 +1536,7 @@ GET    /analysis/compare?tickers=          up to 5 tickers, side-by-side latest 
 GET    /report/company/{ticker}    markdown report content — auth required
 
 GET    /watchlist                  user's list with latest scores
-POST   /watchlist                  add company (409 if duplicate)
+POST   /watchlist                  add company (409 duplicate, 403 over 10 for free)
 DELETE /watchlist/{ticker}         remove company
 
 GET    /alerts                     user's risk-band-change alerts + unread_count
