@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { SupportLink } from "@/components/shared/SupportLink";
 
 export default function Error({
   error,
@@ -12,7 +13,6 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log the error to an error reporting service
     console.error(error);
   }, [error]);
 
@@ -33,16 +33,14 @@ export default function Error({
         </h1>
 
         <p className="font-sans text-[14px] text-[#7A786F] max-w-[380px] mx-auto mb-8 leading-[1.6]">
-          We encountered an unexpected error. Our team has been notified. Please try again in a moment.
+          We hit an unexpected error. Please try again — if it keeps happening, <SupportLink />.
         </p>
 
         <div className="flex flex-col items-center gap-4 w-full">
           <Button variant="primary" onClick={() => reset()} className="w-[140px]">
             Try Again
           </Button>
-          <span className="font-sans text-[12px] text-[#B0ADA7] mt-2">
-            If this persists, contact support@sentineliq.io
-          </span>
+          <Link href="/" className="font-sans text-[14px] text-navy hover:underline">Go home</Link>
         </div>
 
       </div>

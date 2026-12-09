@@ -66,8 +66,8 @@ export default function MethodologyPage() {
               </table>
             </div>
             <p className="text-text-secondary">
-              The Integrity Score maps to a risk label:
-              100–81 = Strong Integrity · 80–61 = Low Risk · 60–41 = Moderate Risk · 40–21 = High Risk · 20–0 = Severe Risk.
+              The Integrity Score maps to five risk bands.
+              Strong Integrity above 80 · Low Risk above 60 through 80 · Moderate Risk above 40 through 60 · High Risk above 20 through 40 · Severe Risk from 0 through 20.
             </p>
           </section>
 
@@ -79,9 +79,7 @@ export default function MethodologyPage() {
               2. WEIGHT VECTOR
             </div>
             <p className="text-text-secondary mb-4">
-              The five scored modules are weighted as follows. These are the original weights
-              (summing to 0.90 with narrative included) renormalized by ×(1/0.9) so the
-              active five sum exactly to 1.0.
+              The base weights of the five contributing modules sum to 100%.
             </p>
             <div className="border border-border rounded-[6px] overflow-hidden mb-4">
               <table className="w-full font-sans text-[13px]">
@@ -124,10 +122,9 @@ export default function MethodologyPage() {
               what was actually measured.
             </p>
             <p className="text-text-secondary">
-              A module that legitimately computes exactly 50 from real data is still
-              included and weighted normally. Only <code className="font-mono text-[13px] bg-[#F0EDE8] px-1 rounded">null</code>/missing
-              triggers exclusion. This is produced upstream in the analysis pipeline,
-              not inferred inside the scoring formula.
+              A score of 50 contributes to the weighted average, including a neutral fallback.
+              Only <code className="font-mono text-[13px] bg-[#F0EDE8] px-1 rounded">null</code>/missing
+              triggers exclusion.
             </p>
           </section>
 
@@ -143,8 +140,8 @@ export default function MethodologyPage() {
             </p>
             <div className="flex flex-col gap-2">
               {[
-                ["High", "All 5 modules scored AND 3+ years of financial history"],
-                ["Medium", "3–4 modules scored, or fewer than 3 years of history"],
+                ["High", "All 5 modules scored and at least 3 financial periods"],
+                ["Medium", "3–4 modules scored, or all 5 scored with fewer than 3 financial periods"],
                 ["Low", "2 or fewer modules produced real signal"],
               ].map(([tier, desc]) => (
                 <div key={tier} className="flex items-start gap-3">
@@ -163,10 +160,10 @@ export default function MethodologyPage() {
               5. FORENSIC MODULES (DETERMINISTIC)
             </div>
             <p className="text-text-secondary mb-6">
-              Four modules derive scores from annual financial statement data using
-              deterministic formulas — no AI. All operate on consecutive period pairs sorted
-              by date. Periods with missing required fields are skipped; a module with zero
-              valid periods returns 50 (neutral baseline).
+              Four modules apply deterministic formulas to Yahoo Finance statements for the
+              headline score. Where SEC EDGAR XBRL coverage allows, the same modules compute
+              parallel as-filed scores. Financial modules with no valid input return 50
+              after they run.
             </p>
 
             <div className="flex flex-col gap-6">
@@ -204,7 +201,7 @@ export default function MethodologyPage() {
               <div>
                 <p className="font-medium text-text-primary mb-2">5d. Debt Stress (blended into Financial Quality)</p>
                 <p className="text-text-secondary text-[13px]">
-                  Starting from 100 per period: −20 if debt-to-revenue &gt; 1.0; −20 more if &gt; 2.0;
+                  Starting from 100, deduct for each qualifying period: −20 if debt-to-revenue &gt; 1.0; −20 more if &gt; 2.0;
                   −15 if debt grows &gt;30% YoY; −20 if interest coverage (operating CF / (debt × 5%)) &lt; 2.0.
                   Financial Quality = (Revenue Quality + Debt Stress) / 2.
                 </p>
@@ -217,13 +214,13 @@ export default function MethodologyPage() {
           {/* 6 */}
           <section>
             <div className="font-sans text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3">
-              6. AI-SCORED MODULES (GEMINI 2.5 FLASH, temperature=0)
+              6. AI ANALYSIS AND NEWS SENTIMENT
             </div>
             <p className="text-text-secondary mb-4">
-              Two modules use Google Gemini. Both run at temperature=0 with a pinned model
-              version. The exact prompt and raw response are persisted per analysis for
-              auditability. Each call has a 30-second timeout; a per-process daily cap of 200
-              requests guards against runaway loops.
+              Governance and narrative use Gemini 2.5 Flash at temperature=0. The prompt
+              and response metadata are recorded for auditability. Each provider attempt
+              has a 30-second timeout. SentinelIQ tracks its daily budget of 200 generations
+              in the database.
             </p>
 
             <div className="flex flex-col gap-4">
@@ -244,9 +241,9 @@ export default function MethodologyPage() {
               <div>
                 <p className="font-medium text-text-primary mb-2">6b. News Sentiment</p>
                 <p className="text-text-secondary text-[13px]">
-                  Keyword-based (not AI): positive words (+1 each) vs. negative words (−1 each)
-                  across up to 20 recent headlines from three RSS feeds. Raw average is clamped
-                  to [−1, 1] then mapped to [0, 100]. Falls back to 50 if no headlines are found.
+                  VADER scores up to 20 RSS headlines using a finance-specific lexicon. The average
+                  sentiment is mapped from [−1, 1] to [0, 100]. The score defaults to 50 when
+                  no usable headlines are available.
                 </p>
               </div>
             </div>
@@ -260,13 +257,11 @@ export default function MethodologyPage() {
               7. WHY NARRATIVE IS EXCLUDED
             </div>
             <p className="text-text-secondary">
-              Narrative Consistency is computed and shown on the Narrative tab, but carries
-              zero weight in the Integrity Score. The current pipeline derives &quot;statements&quot;
-              from news headlines, not from management&apos;s own earnings-call or filing language.
-              It measures press-coverage tone consistency — a real but different signal than
-              management narrative consistency. Until a transcript pipeline exists, it is
-              labeled &quot;experimental&quot; and excluded from weighting rather than diluting the
-              score with a potentially misleading signal.
+              Narrative Consistency reads management&apos;s own language from the Management&apos;s
+              Discussion and Analysis sections of SEC 10-K and 10-Q filings. When filing
+              excerpts are insufficient, it falls back to news headlines. The Narrative
+              tab displays this experimental signal, which carries zero weight in the
+              Integrity Score while it is validated.
             </p>
           </section>
 

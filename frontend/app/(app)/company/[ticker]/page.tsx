@@ -33,7 +33,7 @@ const COMPONENT_SCORES: { key: ScoreKey; label: string }[] = [
   { key: "cashflow_score", label: "Cash Flow Integrity" },
   { key: "governance_score", label: "Governance Risk" },
   { key: "earnings_score", label: "Earnings Quality" },
-  { key: "narrative_score", label: "News Tone (experimental)" },
+  { key: "narrative_score", label: "Narrative (experimental)" },
   { key: "news_score", label: "News Sentiment" },
 ];
 
@@ -56,13 +56,13 @@ const MODULE_CARDS: { key: ScoreKey; label: string; summary: string; tab: string
     summary: "Leadership changes, auditor transitions, and regulatory events from recent coverage.",
     tab: "governance",
   },
-  {
-    key: "narrative_score",
-    label: "News Tone (experimental)",
-    summary: "Sentiment across recent news headlines — experimental, zero-weighted.",
-    tab: "narrative",
-  },
 ];
+
+const NARRATIVE_SUMMARIES = {
+  edgar_mdna: "Tone consistency across management's own discussion in recent SEC filings — experimental, zero-weighted.",
+  news_headlines: "Tone consistency across recent news headlines — experimental, zero-weighted.",
+  none: "Not enough statements to compare yet — experimental, zero-weighted.",
+};
 
 const CONFIDENCE_TOOLTIPS: Record<"low" | "medium" | "high", string> = {
   high: "5 of 5 modules scored, 3+ years of history",
@@ -73,7 +73,7 @@ const CONFIDENCE_TOOLTIPS: Record<"low" | "medium" | "high", string> = {
 export default function CompanyOverviewPage({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = use(params);
 
-  const { company, analysis, isLoading, error, analysisStatus, isRunning, analysisError, startAnalysis: start } = useCompanyContext();
+  const { company, analysis, isLoading, error, analysisStatus, isRunning, isAnalysisLimitReached, analysisError, startAnalysis: start } = useCompanyContext();
   const { isAdding, add: handleAddToWatchlist } = useAddToWatchlist(ticker);
   const { history, isLoading: isHistoryLoading } = useAnalysisHistory(ticker, analysis?.id ?? null);
 
@@ -92,6 +92,16 @@ export default function CompanyOverviewPage({ params }: { params: Promise<{ tick
     : 0;
 
   const confidence = analysis?.module_details?.confidence;
+  const narrativeSource = analysis?.module_details?.narrative?.source ?? "none";
+  const moduleCards: typeof MODULE_CARDS = [
+    ...MODULE_CARDS,
+    {
+      key: "narrative_score",
+      label: "Management Narrative (experimental)",
+      summary: NARRATIVE_SUMMARIES[narrativeSource] ?? NARRATIVE_SUMMARIES.none,
+      tab: "narrative",
+    },
+  ];
 
   const isFinanciallyBlind =
     confidence === "low" &&
@@ -110,7 +120,7 @@ export default function CompanyOverviewPage({ params }: { params: Promise<{ tick
       {showSkeletons && (
         <div className="absolute inset-0 z-10 bg-canvas pointer-events-none" style={skeletonStyle}>
           <div className="flex flex-col md:flex-row gap-8">
-            <div className="w-full md:w-[35%] flex flex-col gap-6">
+            <div className="w-full min-w-0 md:w-[35%] flex flex-col gap-6">
               <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6 flex flex-col items-center">
                 <Skeleton className="w-[180px] h-[14px] mb-6" />
                 <Skeleton className="w-[200px] h-[100px] rounded-t-full mb-8" />
@@ -129,10 +139,10 @@ export default function CompanyOverviewPage({ params }: { params: Promise<{ tick
                 </div>
               </div>
             </div>
-            <div className="w-full md:w-[65%] flex flex-col gap-8">
+            <div className="w-full min-w-0 md:w-[65%] flex flex-col gap-8">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[...Array(4)].map((_, i) => (
-                  <div key={i} className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-5 h-[140px]">
+                  <div key={i} className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-5 h-full min-h-[140px] md:min-h-[160px]">
                     <Skeleton className="w-1/2 h-[16px] mb-4" />
                     <Skeleton className="w-[60px] h-[32px] mb-4" />
                     <Skeleton className="w-full h-[14px]" />
@@ -165,6 +175,8 @@ export default function CompanyOverviewPage({ params }: { params: Promise<{ tick
             <Button
               variant="primary"
               isLoading={isRunning}
+              disabled={isAnalysisLimitReached}
+              aria-describedby={isAnalysisLimitReached ? "analysis-quota" : undefined}
               loadingText={analysisStatus?.stage ?? "Starting analysis..."}
               onClick={() => start(ticker)}
             >
@@ -180,7 +192,7 @@ export default function CompanyOverviewPage({ params }: { params: Promise<{ tick
       ) : (
         <>
           {/* Left Column - 35% */}
-          <div className="w-full md:w-[35%] flex flex-col gap-6">
+          <div className="w-full min-w-0 md:w-[35%] flex flex-col gap-6">
 
             {/* Score Panel */}
             <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6 flex flex-col relative z-0">
@@ -284,11 +296,11 @@ export default function CompanyOverviewPage({ params }: { params: Promise<{ tick
           </div>
 
           {/* Right Column - 65% */}
-          <div className="w-full md:w-[65%] flex flex-col gap-8 relative z-0">
+          <div className="w-full min-w-0 md:w-[65%] flex flex-col gap-8 relative z-0">
 
             {/* Module Grid with Stagger */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {MODULE_CARDS.map((m, i) => (
+              {moduleCards.map((m, i) => (
                 <div key={m.key} style={moduleStyles[i]}>
                   <ModuleScoreCard
                     label={m.label}

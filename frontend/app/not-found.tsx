@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
+import { useRouter } from "next/navigation";
 
 export default function NotFound() {
+  const router = useRouter();
+
   return (
     <div className="min-h-screen bg-[#F6F4EF] flex flex-col items-center justify-center p-4">
       <div className="flex flex-col items-center justify-center text-center w-full max-w-[400px]">
@@ -23,12 +27,13 @@ export default function NotFound() {
         </p>
 
         <div className="flex items-center justify-center gap-4">
-          <Link href="/dashboard">
-            <Button variant="primary">Go to Dashboard</Button>
+          <Link href="/dashboard" className="inline-flex min-h-[44px] items-center rounded-btn bg-navy px-4 py-3 font-sans text-[14px] font-semibold text-white transition-colors hover:bg-[#142848] active:bg-[#0E1E38]">
+            Go to Dashboard
           </Link>
-          <Link href="javascript:history.back()" className="font-sans text-[14px] text-[#7A786F] hover:text-[#1A1A18] transition-colors">
+          <button type="button" onClick={() => router.back()} className="font-sans text-[14px] text-text-secondary hover:text-text-primary transition-colors">
             Back
-          </Link>
+          </button>
+          <Link href="/" className="font-sans text-[14px] text-navy hover:underline">Home</Link>
         </div>
 
       </div>

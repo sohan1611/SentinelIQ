@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { SupportLink } from "@/components/shared/SupportLink"
 
 export const metadata: Metadata = {
   title: "Terms of Service — SentinelIQ",
@@ -168,8 +169,7 @@ export default function TermsPage() {
               9. CONTACT
             </div>
             <p className="text-text-secondary">
-              Questions about these terms or the platform can be directed to the team
-              via the feedback mechanism available within the application.
+              Questions about these terms: <SupportLink />.
             </p>
           </section>
 

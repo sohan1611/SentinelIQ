@@ -182,3 +182,11 @@ export interface AnalysisRunResponse {
   analysis_id: string;
   status: string;
 }
+
+export interface AnalysisUsage {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  resets_at: string;
+  tier: string;
+}

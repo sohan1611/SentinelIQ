@@ -74,7 +74,7 @@ export default function FinancialsPage({ params }: { params: Promise<{ ticker: s
         divergences={divergences}
         recvRatios={recvRatios}
         actions={
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <ModuleScoreBadge score={analysis.financial_score} />
             {hasAsFiledSignal && asFiled.scores.financial !== undefined && (
               <AsFiledScoreNote score={asFiled.scores.financial} delta={asFiled.delta.financial} />
@@ -85,7 +85,7 @@ export default function FinancialsPage({ params }: { params: Promise<{ ticker: s
       <CashFlowChart
         accrualRatios={accrualRatios}
         actions={
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <ModuleScoreBadge score={analysis.cashflow_score} />
             {hasAsFiledSignal && asFiled.scores.cashflow !== undefined && (
               <AsFiledScoreNote score={asFiled.scores.cashflow} delta={asFiled.delta.cashflow} />
@@ -96,7 +96,7 @@ export default function FinancialsPage({ params }: { params: Promise<{ ticker: s
       <DebtTrendChart
         debtMetrics={debtMetrics}
         actions={
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <ModuleScoreBadge score={debtScore} />
             {hasAsFiledSignal && asFiled.scores.debt !== undefined && (
               <AsFiledScoreNote score={asFiled.scores.debt} delta={asFiled.delta.debt} />

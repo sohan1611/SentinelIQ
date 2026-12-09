@@ -111,7 +111,7 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
 
   return (
     <div className="w-full flex justify-center mt-8 pb-16">
-      <div className="w-full max-w-[760px] flex flex-col">
+      <div className="w-full min-w-0 max-w-[760px] flex flex-col">
 
         {/* PAGE HEADER */}
         <div className="mb-8">
@@ -122,7 +122,7 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
             {company?.name ?? ticker}
           </h1>
 
-          <div className="flex items-center gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="font-mono text-[12px] text-text-secondary">{ticker}</span>
             <span className="text-border">·</span>
             <span className="font-sans text-[12px] text-text-secondary">
@@ -171,7 +171,7 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
         </div>
 
         {/* PAGE ACTIONS */}
-        <div className="flex justify-end items-center gap-4 print-hidden">
+        <div className="flex flex-wrap justify-end items-center gap-4 print-hidden">
           <button
             onClick={handleAddToWatchlist}
             disabled={isAdding}
