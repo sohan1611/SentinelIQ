@@ -11,13 +11,17 @@ from sqlalchemy.future import select
 import bcrypt
 from jose import jwt, JWTError
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, get_request_token
 from app.api.middleware.rate_limit import rate_limit, client_ip
 from app.config import settings
+from app.models.analysis_run import AnalysisRun
+from app.models.audit_log import AuditLog
 from app.models.organization import Organization
 from app.models.revoked_token import RevokedToken
 from app.models.user import User
-from app.schemas.user import UserCreate, UserResponse
+from app.models.watchlist import WatchlistItem
+from app.models.watchlist_alert import WatchlistAlert
+from app.schemas.user import AccountDelete, MAX_PASSWORD_BYTES, PasswordChange, UserCreate, UserResponse, UserUpdate
 from app.services.audit_log import log_action
 
 router = APIRouter()
@@ -55,6 +59,52 @@ def _set_auth_cookie(response: Response, token: str) -> None:
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/",
     )
+
+
+async def _revoke_token(db: AsyncSession, payload: dict) -> None:
+    jti = payload.get("jti")
+    exp = payload.get("exp")
+    if not jti or not exp:
+        return
+
+    stmt = pg_insert(RevokedToken).values(
+        jti=jti,
+        expires_at=datetime.fromtimestamp(exp, tz=timezone.utc).replace(tzinfo=None),
+    ).on_conflict_do_nothing(index_elements=[RevokedToken.jti])
+    await db.execute(stmt)
+    # Keep the blocklist bounded by pruning tokens JWT validation already rejects.
+    await db.execute(
+        delete(RevokedToken).where(RevokedToken.expires_at < datetime.now(timezone.utc).replace(tzinfo=None))
+    )
+
+
+def _current_token_payload(request: Request, sentineliq_token: Optional[str]) -> dict:
+    token = get_request_token(request, sentineliq_token)
+    try:
+        if token:
+            return jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+    except JWTError:
+        pass
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"error": {"code": "UNAUTHORIZED", "message": "Could not validate credentials"}},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def _confirm_current_password(db: AsyncSession, user_id: uuid.UUID, password: str) -> User:
+    # Reload under a row lock so concurrent changes verify against the latest hash.
+    user = await db.get(User, user_id, populate_existing=True, with_for_update=True)
+    if (
+        user is None
+        or len(password.encode("utf-8")) > MAX_PASSWORD_BYTES
+        or not verify_password(password, user.hashed_pw)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail={"error": {"code": "INCORRECT_PASSWORD", "message": "Current password is incorrect."}},
+        )
+    return user
 
 
 @router.post("/register", dependencies=[Depends(rate_limit("register", 5))])
@@ -127,28 +177,7 @@ async def logout(
         try:
             payload = jwt.decode(sentineliq_token, settings.SECRET_KEY, algorithms=["HS256"])
             user_id = payload.get("sub")
-            jti = payload.get("jti")
-            exp = payload.get("exp")
-            if jti and exp:
-                # Revoke this specific token server-side (Phase 53 / E-2) --
-                # without this, logout only cleared the cookie client-side
-                # and a copied/leaked token kept working for its full
-                # lifetime. ON CONFLICT DO NOTHING keeps a repeated logout
-                # call with the same token idempotent (jti is the PK).
-                stmt = pg_insert(RevokedToken).values(
-                    jti=jti,
-                    expires_at=datetime.fromtimestamp(exp, tz=timezone.utc).replace(tzinfo=None),
-                ).on_conflict_do_nothing(index_elements=[RevokedToken.jti])
-                await db.execute(stmt)
-                # Opportunistic pruning -- a blocklist row is only needed
-                # until its own exp passes (jose already rejects expired
-                # tokens by then), so this keeps the table bounded without
-                # a dedicated background loop.
-                await db.execute(
-                    delete(RevokedToken).where(
-                        RevokedToken.expires_at < datetime.now(timezone.utc).replace(tzinfo=None)
-                    )
-                )
+            await _revoke_token(db, payload)
             if user_id:
                 log_action(db, user_id, "logout", ip_address=client_ip(request))
             await db.commit()
@@ -162,3 +191,74 @@ async def logout(
 @router.get("/me", response_model=UserResponse)
 async def read_user_me(current_user: User = Depends(get_current_user)):
     return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+async def update_user_me(
+    user_in: UserUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    current_user.full_name = user_in.full_name
+    await db.commit()
+    return current_user
+
+
+@router.post("/change-password", dependencies=[Depends(rate_limit("change_password", 5))])
+async def change_password(
+    password_in: PasswordChange,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    sentineliq_token: Optional[str] = Cookie(None),
+):
+    payload = _current_token_payload(request, sentineliq_token)
+    user = await _confirm_current_password(db, current_user.id, password_in.current_password)
+    if password_in.new_password == password_in.current_password:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": {
+                "code": "PASSWORD_UNCHANGED",
+                "message": "New password must be different from the current one.",
+            }},
+        )
+
+    user.hashed_pw = get_password_hash(password_in.new_password)
+    await _revoke_token(db, payload)
+    log_action(db, user.id, "password_change", ip_address=client_ip(request))
+    await db.commit()
+
+    token = create_access_token(user.id, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
+    _set_auth_cookie(response, token)
+    return {"status": "ok"}
+
+
+@router.delete("/me", dependencies=[Depends(rate_limit("delete_account", 5))])
+async def delete_account(
+    account_in: AccountDelete,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    sentineliq_token: Optional[str] = Cookie(None),
+):
+    payload = _current_token_payload(request, sentineliq_token)
+    user = await _confirm_current_password(db, current_user.id, account_in.password)
+    user_id, org_id = user.id, user.org_id
+    # Serialize membership checks if users from the same organization delete their accounts.
+    await db.execute(select(Organization.id).where(Organization.id == org_id).with_for_update())
+    for model in (WatchlistAlert, WatchlistItem, AnalysisRun, AuditLog):
+        await db.execute(delete(model).where(model.user_id == user_id))
+    await db.execute(delete(User).where(User.id == user_id))
+    await db.execute(
+        delete(Organization).where(
+            Organization.id == org_id,
+            ~select(User.id).where(User.org_id == org_id).exists(),
+        )
+    )
+    await _revoke_token(db, payload)
+    await db.commit()
+
+    response.delete_cookie(key="sentineliq_token", path="/")
+    return {"status": "ok"}

@@ -9,6 +9,14 @@ from typing import Optional, List, Dict, Any
 CURRENT_SCHEMA_VERSION = 1
 
 
+class AnalysisUsageResponse(BaseModel):
+    used: int
+    limit: int | None
+    remaining: int | None
+    resets_at: datetime
+    tier: str
+
+
 class RedFlagResponse(BaseModel):
     id: UUID
     flag_type: str
