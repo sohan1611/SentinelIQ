@@ -1,10 +1,22 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, StringConstraints, field_validator
 from uuid import UUID
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_BYTES = 72
+
+
+def validate_new_password(password: str) -> str:
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+
+    # bcrypt limits UTF-8 bytes, so multibyte characters reach the limit sooner.
+    if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes.")
+
+    return password
+
 
 class UserBase(BaseModel):
     email: EmailStr
@@ -16,16 +28,25 @@ class UserCreate(UserBase):
     @field_validator("password")
     @classmethod
     def validate_password(cls, password: str) -> str:
-        if len(password) < MIN_PASSWORD_LENGTH:
-            raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+        return validate_new_password(password)
 
-        # bcrypt raises on passwords over 72 bytes; this creates a clean 422
-        # instead of an unhandled 500. The limit is bytes, not characters,
-        # because multi-byte UTF-8 characters can reach it sooner.
-        if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes.")
 
-        return password
+class UserUpdate(BaseModel):
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password(cls, password: str) -> str:
+        return validate_new_password(password)
+
+
+class AccountDelete(BaseModel):
+    password: str
 
 class UserResponse(UserBase):
     id: UUID

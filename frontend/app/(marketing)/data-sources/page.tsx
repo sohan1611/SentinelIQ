@@ -58,14 +58,9 @@ export default function DataSourcesPage() {
             </div>
 
             <p className="text-text-secondary">
-              This matters specifically for fraud forensics: a restatement is itself one of
-              the strongest fraud signals that exists — it is an admission that previously
-              published numbers were wrong. If a company&apos;s aggressive original figures were
-              later corrected, the divergence patterns that would have flagged the original
-              manipulation may no longer be visible in the restated data. Read forensic scores
-              as: <em>&quot;Does this company&apos;s financial history, as Yahoo Finance reports it today,
-              show signs of aggressive accounting?&quot;</em> — not as a verdict on originally-filed
-              figures.
+              When a company revises prior financial figures, the newer numbers can change
+              the revenue, accrual, and cash flow patterns visible in Yahoo Finance data.
+              The headline score uses <em>the statements available today</em>.
             </p>
           </section>
 
@@ -77,26 +72,21 @@ export default function DataSourcesPage() {
               2. AS-FILED VERIFICATION — SEC EDGAR (FREE, KEYLESS)
             </div>
             <p className="text-text-secondary mb-4">
-              For companies with U.S. SEC XBRL coverage, SentinelIQ also pulls each
-              company&apos;s full historical filing record directly from SEC EDGAR&apos;s public,
-              keyless API — no vendor, no cost. This serves two purposes: detecting
-              restatements (a company quietly revising a previously reported figure —
-              itself a meaningful fraud signal, surfaced as a flag) and computing a
-              separate <em>as-filed</em> forensic score, built from the figures as they
-              stood on each filing&apos;s original date, not the restated view above.
+              For companies with usable U.S. SEC XBRL coverage, SentinelIQ reads historical
+              filings for selected financial facts through SEC EDGAR&apos;s public API.
+              It flags qualifying changes to previously reported figures and computes
+              a separate <em>as-filed</em> forensic score from the earliest filed values
+              for each period.
             </p>
 
             <div className="bg-[#FDF2DC] border border-[#C47A14] rounded-[6px] px-4 py-3">
               <p className="font-sans text-[13px] font-medium text-[#C47A14] mb-1">
-                A parallel signal, not a replacement
+                Separate as-filed coverage
               </p>
               <p className="font-sans text-[13px] text-text-secondary">
-                The as-filed score is computed and shown alongside the headline Integrity
-                Score — it does not change it. Coverage is also not universal: foreign
-                private issuers filing Form 20-F, and any company without SEC XBRL data,
-                have no EDGAR coverage and fall back to the yfinance-only path above. Where
-                coverage exists, the divergence between the as-filed and restated scores is
-                itself a signal worth reading.
+                The as-filed score appears alongside the headline Integrity Score. Differences
+                between the two can help users investigate revisions. The as-filed comparison
+                depends on the financial facts available in EDGAR for each company.
               </p>
             </div>
           </section>
@@ -123,9 +113,9 @@ export default function DataSourcesPage() {
                 </thead>
                 <tbody>
                   {[
-                    ["Governance event extraction (fed to Gemini)", "Not cached"],
-                    ["News Sentiment scoring (keyword analysis)", "2 hours"],
-                    ["Narrative Consistency (tone analysis)", "2 hours"],
+                    ["Governance event extraction (fed to Gemini)", "2 hours"],
+                    ["News Sentiment scoring (VADER)", "2 hours"],
+                    ["Narrative Consistency (headline fallback)", "2 hours"],
                   ].map(([purpose, cache], i) => (
                     <tr key={i} className="border-b border-border last:border-0">
                       <td className="px-4 py-3 text-text-secondary">{purpose}</td>
@@ -138,16 +128,14 @@ export default function DataSourcesPage() {
 
             <div className="bg-[#FDF2DC] border border-[#C47A14] rounded-[6px] px-4 py-3">
               <p className="font-sans text-[13px] font-medium text-[#C47A14] mb-1">
-                Headlines, not transcripts
+                SEC filings for narrative consistency
               </p>
               <p className="font-sans text-[13px] text-text-secondary">
-                Everything SentinelIQ calls &quot;governance evidence&quot; or &quot;narrative&quot; is derived
-                from news headlines — not from earnings call transcripts, management prepared
-                remarks, or SEC filings (10-K/10-Q MD&A, proxy statements). Governance scoring
-                evaluates what journalists reported; narrative measures press-coverage tone
-                consistency. These are real signals, but different ones than management
-                narrative analysis would produce. This is why Narrative Consistency is
-                labeled &quot;experimental&quot; and carries zero weight in the Integrity Score.
+                Narrative Consistency reads management&apos;s own discussion from up to three recent
+                SEC 10-K and 10-Q filings. It falls back to news headlines when there are
+                fewer than two usable MD&A excerpts. Governance scoring uses news headlines.
+                Narrative Consistency remains experimental and carries zero weight in the
+                Integrity Score while it is validated.
               </p>
             </div>
           </section>
@@ -161,9 +149,8 @@ export default function DataSourcesPage() {
             </div>
             <p className="text-text-secondary mb-4">
               Two modules — Governance Risk and Narrative Consistency — use Google Gemini
-              2.5 Flash (free tier). Both run at temperature=0 with a pinned model version
-              for reproducibility. The exact prompt and raw API response are persisted per
-              analysis, so every AI-influenced score can be traced back to its exact inputs.
+              2.5 Flash at temperature=0. Prompts and response metadata are recorded
+              with the analysis for auditability.
             </p>
             <p className="text-text-secondary mb-4">
               For governance events specifically: every event Gemini extracts must include a
@@ -172,10 +159,9 @@ export default function DataSourcesPage() {
               from becoming persisted risk labels on real companies.
             </p>
             <p className="text-text-secondary">
-              Each Gemini call has a 30-second timeout. A per-process daily cap of 200
-              requests (well below Gemini&apos;s 1,500/day free limit) guards against runaway
-              loops. When the cap is reached or a call times out, the affected module
-              returns a neutral score and the analysis continues normally.
+              Each provider attempt has a 30-second timeout. SentinelIQ tracks its daily
+              budget of 200 generations in the database. When the budget is exhausted,
+              new generations use the caller&apos;s fallback.
             </p>
           </section>
 

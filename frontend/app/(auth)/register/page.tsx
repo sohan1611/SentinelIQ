@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiError } from "@/types/api";
 import { ROUTES } from "@/lib/constants/routes";
+import { safeNextPath } from "@/lib/utils/safeNext";
 
 type State = "default" | "loading" | "error";
 
@@ -21,8 +22,18 @@ interface FieldErrors {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RegisterPage() {
+  return (
+    <Suspense fallback={null}>
+      <RegisterForm />
+    </Suspense>
+  );
+}
+
+function RegisterForm() {
   const router = useRouter();
-  const { register } = useAuth();
+  const next = safeNextPath(useSearchParams().get("next"));
+  const destination = next ?? ROUTES.dashboard;
+  const { register, user, isLoading: isAuthLoading } = useAuth();
   const [state, setState] = useState<State>("default");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -34,8 +45,13 @@ export default function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [errorMessage, setErrorMessage] = useState("");
 
+  useEffect(() => {
+    if (!isAuthLoading && user && state !== "loading") router.replace(destination);
+  }, [destination, isAuthLoading, router, state, user]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuthLoading || user || state === "loading") return;
 
     const errors: FieldErrors = {};
     if (!name.trim()) errors.name = "Please enter your full name.";
@@ -57,7 +73,7 @@ export default function RegisterPage() {
 
     try {
       await register({ email, password, full_name: name });
-      router.push(ROUTES.dashboard);
+      router.push(destination);
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setState("error");
@@ -65,6 +81,8 @@ export default function RegisterPage() {
   };
 
   const isLoading = state === "loading";
+
+  if (user) return null;
 
   return (
     <div className="w-full">
@@ -207,7 +225,7 @@ export default function RegisterPage() {
                 />
               </div>
               <label htmlFor="terms" className="ml-3 font-sans text-[12px] text-[#7A786F] cursor-pointer">
-                I agree to the <Link href="#" className="text-[#1C3558]">Terms of Service</Link> and <Link href="#" className="text-[#1C3558]">Privacy Policy</Link>.
+                I agree to the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-[#1C3558] hover:underline">Terms of Service</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[#1C3558] hover:underline">Privacy Policy</Link>.
               </label>
             </div>
             {fieldErrors.terms && (
@@ -224,6 +242,7 @@ export default function RegisterPage() {
             variant="primary"
             className="w-full mt-2"
             isLoading={isLoading}
+            disabled={isAuthLoading || !!user}
             loadingText="Creating account..."
           >
             Create Account
@@ -235,7 +254,7 @@ export default function RegisterPage() {
         <span className="font-sans text-[13px] text-[#7A786F]">
           Already have an account?{" "}
         </span>
-        <Link href="/login" className="font-sans text-[13px] text-[#1C3558] hover:underline">
+        <Link href={next ? `${ROUTES.login}?next=${encodeURIComponent(next)}` : ROUTES.login} className="font-sans text-[13px] text-[#1C3558] hover:underline">
           Sign in →
         </Link>
       </div>

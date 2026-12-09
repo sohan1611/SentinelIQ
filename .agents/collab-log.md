@@ -141,3 +141,23 @@ no transcripts, never any secrets.
   files, and grep confirms no Gemini/DB imports leaked in. First live sweep: AAPL/KO/MSFT/
   JPM/CROX all `ok`, TM correctly `degraded` (20-F filer, no 10-K/10-Q MD&A). KO reporting
   `ok` independently confirms Phase 67's fix. Accepted with no corrections.
+
+## 2026-12-10 02:35 — Work order 10 (Claude → Codex)
+- Task: Phase 69 backend launch-readiness — proxy-trusted client IP, account self-service (PATCH/DELETE /auth/me, change-password), /analysis/usage + clearer LIMIT_REACHED, 10-item watchlist cap, Yahoo name→ticker search, restatement 5-yr window + readable flags, Markdown bullets in report prompt.
+- Codex: implemented A1–A7 with new unit tests; reported 380 passing.
+- Review: verified pass — read the full diff; `pytest tests/ -q` → 380 passed (baseline 316).
+
+## 2026-12-10 02:35 — Work order 11 (Claude → Codex)
+- Task: Phase 69 frontend access — same-origin /api/v1 proxy (middleware + shared secret), safe `next` redirects, logged-out search flow, honest landing/backtests, nav/footer fixes, honest auth/error pages, working settings (profile, password, delete), usage display.
+- Codex: implemented B1–B8; tsc + 159 vitest passing; build blocked only by sandbox font fetch.
+- Review: verified pass — tsc clean, 159/159 vitest, `next lint` clean, `npm run build` succeeds (19 routes + middleware); proxy/header/safeNext code reviewed by hand.
+
+## 2026-12-10 03:30 — Work order 12 (Claude → Codex)
+- Task: Phase 69 product UI — gauge arc geometry, score-card sizing, 375px layouts (company tabs, compare, watchlist), quota line + useAnalysis double-complete fix, narrative labels by source, single report headings, /design-system 404 in production.
+- Codex: implemented C1–C8 (171 vitest). Correction round 1 (from Claude's browser pass): gauge digits overflowed the ring, ChartFrame's sr-only <table> stretched pages to 643–757px at 375px, financials header overflowed, legacy inline em-dash report bullets. All four fixed (174 vitest).
+- Review: verified pass — tsc, 174/174 vitest, lint, `npm run build`; browser-checked gauge, legacy report list rendering, and scrollWidth at 375px across company tabs, compare, watchlist, settings, landing, register.
+
+## 2026-12-10 03:30 — Work order 13 (Claude → Codex)
+- Task: Phase 69 docs accuracy — README, architecture, deployment (proxy/env vars + relaunch checklist), api-reference, data-sources, scoring-methodology, data-retention, methodology/data-sources pages, PROJECT_STATE.
+- Codex: updated all ten files; tsc clean.
+- Review: verified pass — read section structure and key claims against code (env vars, endpoints, safe mode, alias history retained); no personal data. CLAUDE.md Phase 69 amendment written by Claude.

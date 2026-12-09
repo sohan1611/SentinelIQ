@@ -42,7 +42,7 @@ export default function DashboardPage() {
 
       {/* Search Bar */}
       <div className="mb-[28px] w-full">
-        <SearchBar variant="compact" placeholder="Investigate a company — e.g. TSLA, Wirecard" />
+        <SearchBar variant="compact" placeholder="Investigate a company — e.g. AAPL, Coca-Cola" />
       </div>
 
       {/* Watchlist Section */}

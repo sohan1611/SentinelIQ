@@ -6,6 +6,7 @@ import type { User, LoginRequest, RegisterRequest } from "@/types/user"
 
 interface AuthContextValue {
   user: User | null;
+  setUser: (user: User | null) => void;
   isLoading: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
@@ -28,10 +29,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Cookie is sent automatically — just try /auth/me. A 401 means no session.
+    let cancelled = false
     getMe()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setIsLoading(false))
+      .then((currentUser) => { if (!cancelled) setUser(currentUser) })
+      .catch(() => { if (!cancelled) setUser(null) })
+      .finally(() => { if (!cancelled) setIsLoading(false) })
+
+    return () => { cancelled = true }
   }, [])
 
   const login = useCallback(async (credentials: LoginRequest) => {
@@ -50,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, setUser, isLoading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   )

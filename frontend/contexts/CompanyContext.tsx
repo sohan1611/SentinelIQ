@@ -12,6 +12,7 @@ interface CompanyContextValue {
   refetch: () => void;
   analysisStatus: AnalysisStatus | null;
   isRunning: boolean;
+  isAnalysisLimitReached: boolean;
   analysisError: string | null;
   startAnalysis: (ticker: string) => Promise<void>;
 }

@@ -31,7 +31,7 @@ Write a report with these exact sections:
 ## News Tone (Experimental)
 ## Analyst Note
 
-Key Concerns must be a bullet list using em-dash (—).
+Key Concerns must be a standard Markdown bullet list, with each concern on its own line starting with "- ".
 The ## Financial Analysis section covers the quantitative forensic signals from
 financial statements. If any module score shows "Unavailable", note what data
 was missing and why that limits the analysis — do not substitute invented figures.

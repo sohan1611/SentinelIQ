@@ -21,7 +21,7 @@ const SCORE_ROWS: { key: keyof NonNullable<CompareItem["analysis"]>; label: stri
   { key: "cashflow_score", label: "Cash Flow Integrity" },
   { key: "governance_score", label: "Governance Risk" },
   { key: "earnings_score", label: "Earnings Quality" },
-  { key: "narrative_score", label: "News Tone (experimental)" },
+  { key: "narrative_score", label: "Narrative (experimental)" },
   { key: "news_score", label: "News Sentiment" },
 ]
 
@@ -92,7 +92,12 @@ function CompareResults() {
   }
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] overflow-x-auto">
+    <div
+      role="region"
+      aria-label="Company comparison table"
+      tabIndex={0}
+      className="w-full max-w-full overflow-x-auto bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px]"
+    >
       <table className="w-full text-left border-collapse min-w-[600px]">
         <thead>
           <tr className="border-b border-[#E3DFD8]">

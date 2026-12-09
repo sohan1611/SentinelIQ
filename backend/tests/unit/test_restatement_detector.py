@@ -1,3 +1,5 @@
+import pytest
+
 from app.core.forensics.restatement_detector import detect_restatements
 
 
@@ -10,35 +12,24 @@ def test_no_divergence_produces_no_flags(make_edgar_fact):
     assert detect_restatements(facts) == []
 
 
-def test_tier1_fires_on_real_apple_fy2007_amendment_despite_tiny_size(make_edgar_fact):
-    # Real Apple FY2007 NetIncomeLoss restatement, confirmed live during Phase
-    # 34 verification -- only a 0.03% divergence, but a genuine 10-K/A was
-    # filed. Tier 1 fires regardless of size: the amendment itself is the
-    # signal, not the dollar amount.
+def test_tier1_ignores_de_minimis_real_apple_fy2007_amendment(make_edgar_fact):
+    # Real Apple FY2007 amendment with only 0.03% divergence.
     facts = [
-        make_edgar_fact("NetIncomeLoss", "2007-09-29", 3496000000.0, form="10-K",
+        make_edgar_fact("net_income", "2007-09-29", 3496000000.0, form="10-K",
                          filed="2009-10-27", accn="0001193125-09-214859", start="2006-10-01"),
-        make_edgar_fact("NetIncomeLoss", "2007-09-29", 3495000000.0, form="10-K/A",
+        make_edgar_fact("net_income", "2007-09-29", 3495000000.0, form="10-K/A",
                          filed="2010-01-25", accn="0001193125-10-012091", start="2006-10-01"),
     ]
 
-    flags = detect_restatements(facts)
-
-    assert len(flags) == 1
-    assert flags[0].flag_type == "restatement"
-    assert flags[0].severity == "moderate"  # < 5% divergence
-    assert "10-K/A" in flags[0].description
-    assert flags[0].period == "2007-09-29"
+    assert detect_restatements(facts) == []
 
 
 def test_tier1_severity_scales_with_size_real_apple_fy2008_case(make_edgar_fact):
-    # Real Apple FY2008 NetIncomeLoss restatement -- lines up with Apple's
-    # actual, publicly documented 2009-2010 restatement for stock-option-
-    # backdating accounting (SFAS 123R). 26.6% divergence -> "high".
+    # Real Apple FY2008 net income amendment. 26.6% divergence -> "high".
     facts = [
-        make_edgar_fact("NetIncomeLoss", "2008-09-27", 4834000000.0, form="10-K",
+        make_edgar_fact("net_income", "2008-09-27", 4834000000.0, form="10-K",
                          filed="2009-10-27", accn="0001193125-09-214859", start="2007-09-30"),
-        make_edgar_fact("NetIncomeLoss", "2008-09-27", 6119000000.0, form="10-K/A",
+        make_edgar_fact("net_income", "2008-09-27", 6119000000.0, form="10-K/A",
                          filed="2010-01-25", accn="0001193125-10-012091", start="2007-09-30"),
     ]
 
@@ -46,6 +37,12 @@ def test_tier1_severity_scales_with_size_real_apple_fy2008_case(make_edgar_fact)
 
     assert len(flags) == 1
     assert flags[0].severity == "high"
+    assert flags[0].flag_type == "restatement"
+    assert flags[0].period == "2008-09-27"
+    assert flags[0].description == (
+        "Net income for the period ending Sep 27, 2008 was amended: "
+        "10-K (filed Oct 27, 2009) reported $4.83B; 10-K/A (filed Jan 25, 2010) reported $6.12B (26.6% change)."
+    )
 
 
 def test_tier1_dedupes_against_cascading_echoes_in_later_filings(make_edgar_fact):
@@ -141,3 +138,59 @@ def test_different_periods_are_not_grouped_together(make_edgar_fact):
     ]
 
     assert detect_restatements(facts) == []
+
+
+def test_lookback_uses_latest_period_across_concepts_and_keeps_five_year_boundary(make_edgar_fact):
+    facts = [make_edgar_fact("total_assets", "2024-02-29", 100, form="10-K", filed="2024-05-01", accn="latest")]
+    for period in ("2019-02-27", "2019-02-28"):
+        for concept, form in (("net_income", "10-K/A"), ("revenue", "10-K")):
+            facts.extend([
+                make_edgar_fact(concept, period, 100, form="10-K", filed="2019-03-05", accn="original"),
+                make_edgar_fact(concept, period, 130, form=form, filed="2024-05-01", accn="revision"),
+            ])
+
+    flags = detect_restatements(facts)
+
+    assert [flag.period for flag in flags] == ["2019-02-28", "2019-02-28"]
+    assert "Net income" in flags[0].description
+    assert "Revenue" in flags[1].description
+
+
+def test_tier1_accepts_exact_threshold_after_earlier_smaller_amendment(make_edgar_fact):
+    facts = [
+        make_edgar_fact("total_assets", "2023-12-31", 999, form="10-K", filed="2024-01-01", accn="original"),
+        make_edgar_fact("total_assets", "2023-12-31", 1000, form="10-K/A", filed="2024-01-02", accn="small"),
+        make_edgar_fact("total_assets", "2023-12-31", 1005, form="10-K/A", filed="2024-02-03", accn="material"),
+    ]
+
+    flags = detect_restatements(facts)
+
+    assert len(flags) == 1
+    assert flags[0].severity == "moderate"
+    assert flags[0].description.startswith("Total assets")
+    assert "Feb 3, 2024" in flags[0].description
+    assert "(0.5% change)" in flags[0].description
+
+
+@pytest.mark.parametrize(("concept", "label", "old_value", "new_value", "old_display", "new_display"), [
+    ("operating_cf", "Operating cash flow", -456700000, 12300, "-$456.7M", "$12.3K"),
+    ("accounts_recv", "Accounts receivable", 12300, 950, "$12.3K", "$950"),
+    ("total_debt", "Total debt", 950, -950, "$950", "-$950"),
+    ("total_debt_approx", "Total debt", 950, -950, "$950", "-$950"),
+    ("custom_concept", "Custom concept", 1230000000, 950, "$1.23B", "$950"),
+])
+def test_tier2_formats_readable_labels_money_and_dates(make_edgar_fact, concept, label, old_value, new_value, old_display, new_display):
+    facts = [
+        make_edgar_fact(concept, "2024-09-07", old_value, form="10-Q", filed="2024-10-07", accn="a1"),
+        make_edgar_fact(concept, "2024-09-07", new_value, form="10-Q", filed="2025-10-09", accn="a2"),
+    ]
+
+    [flag] = detect_restatements(facts)
+
+    assert flag.description.startswith(f"{label} for the period ending Sep 7, 2024")
+    assert f"10-Q (filed Oct 7, 2024) reported {old_display}" in flag.description
+    assert f"10-Q (filed Oct 9, 2025) reported {new_display}" in flag.description
+    assert flag.description.endswith(
+        "May reflect a routine reclassification rather than a restatement -- treat "
+        "with more caution than a formally amended filing."
+    )

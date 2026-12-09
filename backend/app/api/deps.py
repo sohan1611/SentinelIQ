@@ -12,6 +12,16 @@ from app.models.user import User
 from app.schemas.user import TokenData
 
 
+def get_request_token(request: Request, sentineliq_token: Optional[str]) -> Optional[str]:
+    # Cookie takes precedence. Bearer auth supports clients without cookies.
+    if sentineliq_token:
+        return sentineliq_token
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        return auth_header[7:]
+    return None
+
+
 async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -23,14 +33,7 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    # Cookie is the primary auth path. Authorization Bearer is a fallback for
-    # direct API clients (curl, Postman) that cannot set cookies.
-    token = sentineliq_token
-    if not token:
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header.startswith("Bearer "):
-            token = auth_header[7:]
-
+    token = get_request_token(request, sentineliq_token)
     if not token:
         raise credentials_exception
 

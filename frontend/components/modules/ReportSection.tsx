@@ -1,33 +1,22 @@
-import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 
-function flattenToString(node: React.ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(flattenToString).join("");
-  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
-    return flattenToString(node.props.children);
-  }
-  return "";
+export function normalizeLegacyBullets(markdown: string): string {
+  return markdown.split(/(\r?\n(?:[ \t]*\r?\n)+)/).map((block) => {
+    if (!/^[—–] /.test(block)) return block;
+
+    const items = block.slice(2).split(/(?<=[.!?])\s+[—–]\s+/);
+    return items.map((item) => `- ${item}`).join("\n");
+  }).join("");
 }
 
 const components: Components = {
   h1: ({ children }) => (
-    <div className="mt-10 first:mt-0">
-      <div className="font-sans text-2xs font-medium uppercase tracking-[0.08em] text-text-secondary mb-1">
-        {flattenToString(children)}
-      </div>
-      <h1 className="font-sans text-[18px] font-semibold text-text-primary mb-3">{children}</h1>
-    </div>
+    <h1 className="font-sans text-[18px] font-semibold text-text-primary mt-10 first:mt-0 mb-3">{children}</h1>
   ),
   h2: ({ children }) => (
-    <div className="mt-10 first:mt-0">
-      <div className="font-sans text-2xs font-medium uppercase tracking-[0.08em] text-text-secondary mb-1">
-        {flattenToString(children)}
-      </div>
-      <h2 className="font-sans text-[16px] font-semibold text-text-primary mb-3">{children}</h2>
-    </div>
+    <h2 className="font-sans text-[16px] font-semibold text-text-primary mt-10 first:mt-0 mb-3">{children}</h2>
   ),
   h3: ({ children }) => (
     <h3 className="font-sans text-[14px] font-semibold text-text-primary mt-6 mb-2">{children}</h3>
@@ -36,7 +25,7 @@ const components: Components = {
     <p className="font-sans text-[15px] text-text-primary leading-[1.8] mb-4">{children}</p>
   ),
   ul: ({ children }) => (
-    <ul className="list-disc pl-5 flex flex-col gap-2 font-sans text-[14px] text-text-primary leading-[1.75] mb-4">
+    <ul className="list-['—_'] [&>li::marker]:text-text-muted pl-5 flex flex-col gap-2 font-sans text-[14px] text-text-primary leading-[1.75] mb-4">
       {children}
     </ul>
   ),
@@ -59,6 +48,7 @@ const components: Components = {
       {children}
     </a>
   ),
+  pre: ({ children }) => <pre className="whitespace-pre-wrap mb-4">{children}</pre>,
   code: ({ children }) => (
     <code className="font-mono text-[13px] text-text-primary bg-canvas px-1 py-0.5 rounded-[3px]">
       {children}
@@ -86,9 +76,9 @@ export interface ReportSectionProps {
 
 export function ReportSection({ content }: ReportSectionProps) {
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col [overflow-wrap:anywhere]">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {content}
+        {normalizeLegacyBullets(content)}
       </ReactMarkdown>
     </div>
   );

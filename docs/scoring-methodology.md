@@ -10,9 +10,9 @@ source at any time. For where the underlying data comes from (and its limitation
 
 ## 1. The big picture
 
-Six module scores are computed per analysis. **Five** are blended into the headline
-Corporate Integrity Score; **one** (narrative) is computed and displayed but currently
-carries **zero weight** (ADR-006 — see [§7](#7-why-narrative-is-excluded)).
+The headline Corporate Integrity Score blends up to **five** available module scores.
+Narrative Consistency is displayed separately and carries **zero weight** under ADR-006.
+[Narrative weighting](#7-why-narrative-is-excluded)
 
 | Module | Score column | Weighted into Integrity Score? |
 |---|---|---|
@@ -24,15 +24,14 @@ carries **zero weight** (ADR-006 — see [§7](#7-why-narrative-is-excluded)).
 | Narrative Consistency *(experimental)* | `narrative_score` | **No** |
 
 Every module score is 0-100, where **higher = healthier / lower risk**. The final
-Integrity Score maps to a risk label:
+Integrity Score maps to these risk bands.
 
-```python
-# backend/app/core/scoring/fraud_scorer.py — FraudScorer.classify_risk
-0–20:   "severe"   → SEVERE RISK
-21–40:  "high"     → HIGH RISK
-41–60:  "moderate" → MODERATE RISK
-61–80:  "low"      → LOW RISK
-81–100: "strong"   → STRONG INTEGRITY
+```text
+0–20:   SEVERE RISK
+>20–40: HIGH RISK
+>40–60: MODERATE RISK
+>60–80: LOW RISK
+>80–100: STRONG INTEGRITY
 ```
 
 ---
@@ -47,7 +46,7 @@ BASE_WEIGHTS: dict[str, float] = {
     "governance":  0.1667,
     "earnings":    0.1667,
     "news":        0.1111,
-}  # sum = 1.0000; narrative intentionally absent
+}  # sum = 1.0000
 ```
 
 These are the original weights (financial 0.30, cashflow 0.20, governance 0.15, earnings
@@ -77,10 +76,9 @@ etc.). That module is dropped from *both* the numerator and the denominator — 
 remaining modules' weights are rescaled to sum to 1.0 among themselves, so the score
 reflects only what was actually measured.
 
-A module that legitimately computed exactly `50.0` from real data is still "available"
-and weighted normally — `None`/missing is the only thing that triggers exclusion. This
-distinction is produced upstream by `analysis_worker.py`'s per-stage fallbacks, not by
-`fraud_scorer.py` itself.
+A numerical score of `50.0` remains eligible for weighting, whether it comes from
+measured data or a module's neutral fallback. An unavailable result is represented by
+`None` or a missing key.
 
 `narrative` is never a key in `BASE_WEIGHTS`, so even though `scores["narrative"]` is
 always present (for display), the `available` filter silently drops it from the weighted
@@ -109,11 +107,11 @@ shown as a chip on the Overview tab.
 
 ## 5. Forensic modules (deterministic, from financial statements)
 
-All four operate on `FinancialData` rows sorted by `period` ascending. "Valid period"
-means the fields each formula needs are non-`None` (see Error Handling rule 1 — periods
-with missing fields are skipped, never crash). If **zero** valid periods exist, the
-module returns `score = 50.0` (Error Handling rule 2 — a module-internal fallback,
-distinct from the orchestrator-level `None`-and-renormalize behavior in §3).
+All four sort `FinancialData` rows by period. Cash Flow Integrity evaluates each
+period independently. Revenue, earnings, and debt evaluate consecutive pairs.
+Each module skips inputs that lack its required fields and returns `50.0` when it
+has no valid inputs. If the forensic stage fails or has no financial rows, it
+records `None` scores for the affected modules.
 
 ### 5a. Revenue Quality
 `backend/app/core/forensics/revenue_quality.py`
@@ -123,8 +121,10 @@ For each consecutive period pair:
 rev_growth = (curr.revenue - prev.revenue) / abs(prev.revenue)
 ocf_growth = (curr.operating_cf - prev.operating_cf) / abs(prev.operating_cf)
 divergence = rev_growth - ocf_growth
-recv_ratio = curr.accounts_recv / curr.revenue
+recv_ratio = curr.accounts_recv / curr.revenue if curr.revenue != 0 else 0
 ```
+
+The module skips pairs with zero prior revenue or operating cash flow.
 
 Starting from 100:
 - `divergence > 0.15` → **-15**
@@ -173,7 +173,8 @@ ni_growth    = (curr.net_income - prev.net_income) / abs(prev.net_income)
 Starting from 100 (deductions accumulate across all periods, not per-period averaged):
 - `abs(margin_delta) > 0.08` → **-20** (can fire once per period pair)
 - After all periods, if 2+ `ni_growth` values exist: compute the coefficient of variation
-  `cv = stdev(ni_growth) / abs(mean(ni_growth))`. If `cv > 1.5` → **-25** (once, total)
+  `cv = population_stdev(ni_growth) / abs(mean(ni_growth))`. A zero mean yields
+  `cv = 0`. If `cv > 1.5` → **-25** (once, total)
 
 Red flags:
 - `margin_delta > 0.10` **and** `rev_growth <= 0.05` → **MODERATE** — "Unusual gross
@@ -190,6 +191,9 @@ debt_to_revenue   = curr.total_debt / curr.revenue
 debt_growth       = (curr.total_debt - prev.total_debt) / abs(prev.total_debt)
 interest_coverage = curr.operating_cf / (curr.total_debt * 0.05)   # 5% proxy interest rate
 ```
+
+The module skips periods with zero current revenue. Zero prior debt yields zero
+debt growth. Zero current debt leaves interest coverage unavailable.
 
 Starting from 100, deductions accumulate per period:
 - `debt_to_revenue > 1.0` → **-20**
@@ -218,22 +222,14 @@ participates in the Integrity Score weighting.
 
 ## 6. AI-scored modules (Gemini 2.5 Flash, `temperature=0`)
 
-**Per-call timeout (Phase 16).** Every Gemini call is wrapped with
-`asyncio.wait_for(..., timeout=30s)` (`GEMINI_CALL_TIMEOUT_SECONDS`). On timeout the call
-fails immediately — the stage falls back to its normal failure value (`50.0` or `None` per
-rules in §3 and Error Handling rule 2). A stalled Gemini response can no longer hang the
-entire analysis pipeline.
+Each provider attempt times out after 30 seconds. The app's daily guard
+(`GEMINI_DAILY_BUDGET = 200`) counts generation requests in PostgreSQL by UTC
+date. Allowed generations may retry provider rate-limit errors. Once the guard is
+exhausted, new generations skip the provider and use the caller's fallback.
 
-**Daily budget guard (Phase 16).** A process-wide counter (`GEMINI_DAILY_BUDGET = 200`)
-resets each UTC day. Once exhausted, subsequent calls return `text=None` immediately
-without making an API request — the caller receives the same neutral result as any
-Gemini failure. This is a conservative guard against runaway loops, well below Gemini's
-1,500 req/day free-tier limit; normal analysis throughput stays far under it.
-
-
-Both modules below run at `temperature=0` with a pinned `model_id`, with the exact prompt
-and raw response persisted to `module_details.{governance,narrative}.provenance` (ADR-004
-— deterministic, explainable, auditable AI).
+Governance and narrative use `temperature=0` with a pinned model ID. The app
+records the prompt and response metadata in `module_details.{governance,narrative}.provenance`
+(ADR-004).
 
 ### 6a. Governance Risk
 `backend/app/core/governance/governance_scorer.py`
@@ -267,57 +263,52 @@ and surfaced in the evidence panel on the Overview page.
 ### 6b. Narrative Consistency *(experimental — see §7)*
 `backend/app/core/narrative/consistency_engine.py`
 
-- If fewer than 2 news "statements" are available (`fetch_news_statements`), Gemini is
-  **not called** — returns `50.0`.
-- Otherwise, Gemini scores each statement's sentiment (`sentiment_score`, 0-1). Statements
-  are sorted by period, and for each consecutive pair:
-  ```
-  diff = abs(curr.sentiment_score - prev.sentiment_score)
-  ```
-  - `diff > 0.6` → a "tone shift" entry, severity `"high"` if `diff > 0.8` else
-    `"moderate"` (recorded in `module_details.narrative.tone_shifts`, not as a `RedFlag`)
-- Final score:
-  ```
-  avg_contradiction = mean(all diffs)
-  narrative_score = max(0, 100 - avg_contradiction * 100)
-  ```
-  i.e., the more consecutive headlines swing in tone, the lower the score.
+- The worker looks for MD&A excerpts from the three most recent SEC 10-K/10-Q
+  filings and truncates each excerpt to 4,000 characters. If fewer than two
+  excerpts are usable, it tries Google News headlines. This covers gaps such as
+  20-F and non-XBRL filers without usable 10-K/10-Q text, or an EDGAR fetch failure.
+- The worker returns `50.0` without calling Gemini when fewer than two inputs are
+  available. Otherwise, Gemini is asked to score each input from −1 (cautionary)
+  to +1 (optimistic). The engine keeps snapshots with grounded source quotes.
+- The engine sorts snapshots by period and skips pairs from the same period.
+  For each remaining consecutive pair it computes
+  `diff = abs(curr.sentiment_score - prev.sentiment_score)`.
+- A difference greater than 0.6 produces a tone shift in
+  `module_details.narrative.tone_shifts`. Severity is high above 0.8 and moderate otherwise.
+- The score is `max(0, 100 - mean(diffs) * 100)`. If fewer than two grounded
+  snapshots or no different-period pairs remain, the score is `50.0`.
 
 ---
 
 ## 7. Why narrative is excluded
 
-`narrative_score` is **always computed and displayed** (it's a real, varying number once
-≥2 news statements exist), but it is **not** a key in `BASE_WEIGHTS`, so §3's `available`
-filter silently drops it from the weighted sum regardless of its value.
-
-**Rationale (ADR-006):** the current narrative pipeline derives "statements" from news
-*headlines* (see [`data-sources.md`](data-sources.md)), not from management's own
-earnings-call or filing language. It measures press-coverage tone consistency — a real
-but different signal than the "management narrative consistency" the product name
-implies. Until a real transcript pipeline exists (Horizon 2 — see `FUTURE_ARCHITECTURE.md`), narrative is shown as
-**"News Tone (experimental)"** and carries zero weight rather than diluting the Integrity
-Score with a constant or a misleadingly-labeled signal.
-
-When the transcript pipeline lands and is validated, narrative is intended to be
-re-introduced at its original 0.10 weight, with the other five weights renormalized back
-down accordingly.
+Narrative Consistency is displayed as an experimental signal with **zero weight**
+under ADR-006 while its output is validated. SEC filing excerpts provide
+management's own language. When the source is news, the score reflects the tone of
+press coverage. The owner decides whether to assign the module a weight after
+validation. [Narrative data sources](data-sources.md#narrative-input-from-sec-filings)
 
 ---
 
 ## 8. News Sentiment
-`backend/app/services/news_aggregator.py` — `fetch_news_sentiment`
 
-Keyword-based, not AI-based:
+`backend/app/services/news_aggregator.py` applies VADER with finance-specific
+lexicon overrides to up to 20 RSS headlines. It averages their compound scores,
+clamps the mean to `[-1, 1]`, and maps it to `[0, 100]` with
+`news_score = ((mean + 1) / 2) * 100`. A lack of usable headlines yields `50.0`,
+which remains eligible for weighting.
 
-1. Gather up to 10 headlines per feed (Google News, Yahoo Finance RSS, Reuters Business
-   News) from the last 30 days, up to 20 total.
-2. For each headline, count word-level matches:
-   - Positive: `profit, growth, beat, strong, record, raised, upgraded` → **+1** each
-   - Negative: `fraud, loss, miss, decline, investigation, sec, resigned, lawsuit, warning, downgrade, restatement, concern` → **-1** each
-3. `raw_avg = mean(per-headline scores)`, clamped to `[-1, 1]`
-4. `news_score = ((raw_avg + 1) / 2) * 100` — maps `[-1, 1] → [0, 100]`
+---
 
-If no headlines are found (any reason), returns `50.0` (neutral) — this fallback is
-**unchanged by Phase 3**: `news` always has *some* value, so it's always "available" in
-§3's renormalization, contributing its full `0.1111` weight even on a quiet news day.
+## 9. As-filed scores and restatement flags
+
+The pipeline repeats the deterministic financial forensics on the earliest-filed
+EDGAR facts where coverage allows. It shows these scores separately from the
+headline Integrity Score.
+
+Restatement flags are limited to the five years ending at the latest reported
+period in the input. A changed value in a formal amendment flags at **0.5% or more**
+relative to the preceding filed value. Without a value-changing formal amendment,
+a **10% or greater** divergence between earliest and latest filed values can flag.
+Each concept and reporting period yields at most one flag. The as-filed scores and
+restatement flags carry no weight in the headline score.

@@ -1,5 +1,9 @@
 import { apiRequest } from "./client"
-import type { AnalysisRunResponse, AnalysisStatus, AnalysisResultWithFlags, AnalysisHistoryItem, CompareItem } from "@/types/analysis"
+import type { AnalysisRunResponse, AnalysisStatus, AnalysisResultWithFlags, AnalysisHistoryItem, AnalysisUsage, CompareItem } from "@/types/analysis"
+
+export function getAnalysisUsage(): Promise<AnalysisUsage> {
+  return apiRequest<AnalysisUsage>("/analysis/usage", { cache: "no-store" })
+}
 
 export function runAnalysis(ticker: string): Promise<AnalysisRunResponse> {
   return apiRequest<AnalysisRunResponse>("/analysis/run", {

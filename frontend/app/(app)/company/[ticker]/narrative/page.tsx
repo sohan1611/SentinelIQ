@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { use } from "react";
 import { NarrativeTrendChart } from "@/components/charts/NarrativeTrendChart";
-import { NarrativeComparison } from "@/components/modules/NarrativeComparison";
+import { NarrativeComparison, NarrativeQuote } from "@/components/modules/NarrativeComparison";
 import { ModuleScoreBadge } from "@/components/modules/ScoreCard";
 import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -55,13 +55,13 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
     return (
       <div className="w-full bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center text-center mt-8">
         <div className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F] mb-3">
-          NEWS TONE (EXPERIMENTAL)
+          NARRATIVE (EXPERIMENTAL)
         </div>
         <h2 className="font-sans text-[18px] font-semibold text-[#1A1A18] mb-2">
           {company?.name ?? ticker} hasn&apos;t been analyzed yet
         </h2>
         <p className="font-sans text-[13px] text-[#7A786F] max-w-[420px] mb-6">
-          Run an investigation from the overview tab to evaluate sentiment tone across recent news coverage.
+          Run an investigation from the overview tab to compare tone across recent SEC filings or news headlines.
         </p>
         <Link href={`/company/${ticker}`} className="font-sans text-[13px] text-[#1C3558] font-medium hover:underline">
           Go to Overview →
@@ -75,6 +75,11 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
   const narrativeSource = analysis.module_details?.narrative?.source ?? "news_headlines";
   const isMdna = narrativeSource === "edgar_mdna";
   const itemNoun = isMdna ? "management filings" : "recent headlines";
+  const description = isMdna
+    ? "Derived from management's own discussion in recent SEC 10-K/10-Q filings. This experimental module has zero weight in the Corporate Integrity Score."
+    : narrativeSource === "news_headlines"
+      ? "Derived from recent news headlines. This experimental module has zero weight in the Corporate Integrity Score."
+      : "This experimental module has zero weight in the Corporate Integrity Score.";
 
   let summary: string;
   if (snapshots.length === 0) {
@@ -100,7 +105,7 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
       <section>
         <div className="flex items-center gap-3 mb-3">
           <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F]">
-            {isMdna ? "MANAGEMENT NARRATIVE (EXPERIMENTAL)" : "NEWS TONE (EXPERIMENTAL)"}
+            {isMdna ? "MANAGEMENT NARRATIVE (EXPERIMENTAL)" : "NARRATIVE (EXPERIMENTAL)"}
           </h2>
           <ModuleScoreBadge score={analysis.narrative_score} />
         </div>
@@ -108,9 +113,7 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
           {summary}
         </p>
         <p className="font-sans text-[12px] text-[#B0ADA7]">
-          {isMdna
-            ? "Derived from management's own discussion in recent SEC 10-K/10-Q filings, shown for reference, and does not affect the Corporate Integrity Score."
-            : "News Tone is derived from recent headlines, shown for reference, and does not affect the Corporate Integrity Score."}
+          {description}
         </p>
       </section>
 
@@ -119,43 +122,46 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
         <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6 flex items-center gap-3">
           <div className="w-2 h-2 rounded-full bg-risk-strong shrink-0" />
           <span className="font-sans text-[13px] text-[#1A1A18]">
-            No recent news coverage was found for this company.
+            No filing excerpts or news headlines were available for this analysis.
           </span>
         </div>
       ) : snapshots.length === 1 ? (
         <section>
           <div className="text-[11px] font-sans font-medium uppercase text-text-secondary mb-4 tracking-[0.04em]">
-            News Headline
+            {isMdna ? "Filing excerpt" : "News headline"}
           </div>
           <div className="border-t border-b border-border p-4 bg-surface flex flex-col items-start">
             <div className="font-mono text-[11px] text-text-secondary mb-3">{snapshots[0].period}</div>
-            <p className="font-sans text-[14px] text-text-primary italic mb-4 leading-relaxed">
-              &quot;{snapshots[0].statement_text}&quot;
-            </p>
+            <NarrativeQuote quote={snapshots[0].statement_text} />
             <Badge risk={sentimentRisk(toSentiment(snapshots[0].sentiment_label))}>
               {toSentiment(snapshots[0].sentiment_label)}
             </Badge>
           </div>
         </section>
       ) : (
-        <section className="flex flex-col gap-10">
-          {pairs.map(({ prev, curr, shift }, idx) => (
-            <NarrativeComparison
-              key={idx}
-              left={{
-                period: prev.period,
-                quote: prev.statement_text,
-                sentiment: toSentiment(prev.sentiment_label),
-              }}
-              right={{
-                period: curr.period,
-                quote: curr.statement_text,
-                sentiment: toSentiment(curr.sentiment_label),
-              }}
-              contradictionAlert={shift?.description}
-              alertSeverity={shift ? (shift.severity === "high" ? "severe" : "moderate") : undefined}
-            />
-          ))}
+        <section>
+          <h2 className="text-[11px] font-sans font-medium uppercase text-text-secondary mb-4 tracking-[0.04em]">
+            {isMdna ? "FILING EXCERPTS COMPARED" : "HEADLINES COMPARED"}
+          </h2>
+          <div className="flex flex-col gap-10">
+            {pairs.map(({ prev, curr, shift }, idx) => (
+              <NarrativeComparison
+                key={idx}
+                left={{
+                  period: prev.period,
+                  quote: prev.statement_text,
+                  sentiment: toSentiment(prev.sentiment_label),
+                }}
+                right={{
+                  period: curr.period,
+                  quote: curr.statement_text,
+                  sentiment: toSentiment(curr.sentiment_label),
+                }}
+                contradictionAlert={shift?.description}
+                alertSeverity={shift ? (shift.severity === "high" ? "severe" : "moderate") : undefined}
+              />
+            ))}
+          </div>
         </section>
       )}
 

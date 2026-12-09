@@ -337,14 +337,12 @@ async def test_run_full_analysis_logs_carry_correlation_id(monkeypatch, company,
     assert complete[0].ticker == "ACME"
 
 
-# Shaped like the real Apple FY2007 NetIncomeLoss restatement already verified
-# live against the real SEC EDGAR API in Phase 34/35 -- a genuine 10-K/A
-# changing a previously filed figure for the identical period.
+# The Apple FY2008 amendment clears the Tier 1 minimum divergence.
 EDGAR_HISTORIES_WITH_RESTATEMENT = {
     "net_income": [
-        {"start": "2006-10-01", "end": "2007-09-29", "val": 3496000000.0,
+        {"start": "2007-09-30", "end": "2008-09-27", "val": 4834000000.0,
          "accn": "accn1", "form": "10-K", "filed": "2009-10-27"},
-        {"start": "2006-10-01", "end": "2007-09-29", "val": 3495000000.0,
+        {"start": "2007-09-30", "end": "2008-09-27", "val": 6119000000.0,
          "accn": "accn2", "form": "10-K/A", "filed": "2010-01-25"},
     ],
     "revenue": [], "operating_cf": [], "total_assets": [], "accounts_recv": [], "total_debt_approx": [],
@@ -386,7 +384,7 @@ async def test_restatement_check_creates_flag_without_touching_scores(monkeypatc
     assert "restatement" in flag_types
     restatement_flags = [f for f in added_by_type[RedFlag] if f.flag_type == "restatement"]
     assert len(restatement_flags) == 1
-    assert restatement_flags[0].period == "2007-09-29"
+    assert restatement_flags[0].period == "2008-09-27"
     assert "10-K/A" in restatement_flags[0].description
 
     # Flag-only: confirm this doesn't perturb the same scores/confidence the
