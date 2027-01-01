@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     FRONTEND_URL: str = "http://localhost:3000"
+    # Empty disables trusted client IP headers from the same-origin proxy.
+    PROXY_SHARED_SECRET: str = ""
     # SEC's fair-access policy (https://www.sec.gov/os/webmaster-faq#developers)
     # requires a descriptive User-Agent identifying the requester on every
     # data.sec.gov / www.sec.gov call -- not a secret, just a courtesy

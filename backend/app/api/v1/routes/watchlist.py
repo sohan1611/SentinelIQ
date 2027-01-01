@@ -1,5 +1,6 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
@@ -13,6 +14,8 @@ from app.schemas.watchlist import WatchlistRequest, WatchlistItemResponse
 from app.services.audit_log import log_action
 
 router = APIRouter()
+
+WATCHLIST_LIMIT = 10
 
 @router.get("/", response_model=List[WatchlistItemResponse])
 async def get_watchlist(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -52,11 +55,28 @@ async def add_to_watchlist(request: WatchlistRequest, http_request: Request, db:
     if not company:
         raise HTTPException(status_code=404, detail="Company not found. Search for it first to initialize.")
 
+    if current_user.tier == "free":
+        # Serialize additions for this user so concurrent requests share the cap.
+        await db.execute(select(User.id).where(User.id == current_user.id).with_for_update())
+
     check_res = await db.execute(
         select(WatchlistItem).where(WatchlistItem.user_id == current_user.id, WatchlistItem.company_id == company.id)
     )
     if check_res.scalars().first():
         raise HTTPException(status_code=409, detail="Company already in watchlist")
+
+    if current_user.tier == "free":
+        count_res = await db.execute(
+            select(func.count(WatchlistItem.id)).where(WatchlistItem.user_id == current_user.id)
+        )
+        if count_res.scalar() >= WATCHLIST_LIMIT:
+            raise HTTPException(
+                status_code=403,
+                detail={"error": {
+                    "code": "WATCHLIST_LIMIT",
+                    "message": "Free accounts can watch up to 10 companies. Remove one to add another.",
+                }},
+            )
 
     item = WatchlistItem(user_id=current_user.id, company_id=company.id)
     db.add(item)

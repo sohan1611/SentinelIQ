@@ -21,6 +21,18 @@ function getRiskDetails(score: number) {
   return { color: "text-risk-strong", stroke: "stroke-risk-strong", label: "STRONG INTEGRITY" };
 }
 
+export function gaugeArc(progress: number, radius: number) {
+  const circumference = 2 * Math.PI * radius;
+  const trackLength = circumference * 0.75;
+  const clampedProgress = Math.min(100, Math.max(0, progress));
+  const drawn = trackLength * (clampedProgress / 100);
+
+  return {
+    trackDasharray: `${trackLength} ${circumference * 0.25}`,
+    fillDasharray: `${drawn} ${circumference}`,
+  };
+}
+
 export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimation = true, muted = false }: IntegrityGaugeProps) {
   const [currentScore, setCurrentScore] = useState(0);
   const [isDone, setIsDone] = useState(false);
@@ -85,19 +97,8 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
     );
   }
 
-  const radius = 90; 
-  const circumference = 2 * Math.PI * radius;
-  const dasharray = `${circumference * 0.75} ${circumference * 0.25}`;
-  
-  // Base offset to start at bottom left
-  const baseOffset = circumference * 0.625; 
-  
-  // The drawn length based on animated progress
-  const drawnLength = circumference * 0.75 * (arcProgress / 100);
-  
-  // Set dasharray to the length we want drawn, followed by gap.
-  // Actually, we can use dashoffset to reveal.
-  const fillDasharray = `${drawnLength} ${circumference}`;
+  const radius = 90;
+  const { trackDasharray, fillDasharray } = gaugeArc(arcProgress, radius);
 
   return (
     <div
@@ -112,7 +113,7 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
       <div className="relative w-[140px] h-[140px] md:w-[200px] md:h-[200px] flex items-center justify-center">
         <svg
           aria-hidden="true"
-          className="absolute top-0 left-0 w-full h-full transform -rotate-90"
+          className="absolute top-0 left-0 w-full h-full rotate-[135deg]"
           viewBox="0 0 200 200"
         >
           {/* Background Arc */}
@@ -123,12 +124,12 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
             fill="none"
             className="stroke-[#E3DFD8]"
             strokeWidth="8"
-            strokeDasharray={dasharray}
-            strokeDashoffset={baseOffset}
+            strokeDasharray={trackDasharray}
+            strokeDashoffset={0}
             strokeLinecap="round"
           />
           {/* Foreground Arc */}
-          {startAnimation && (
+          {startAnimation && arcProgress > 0 && (
             <circle
               cx="100"
               cy="100"
@@ -137,22 +138,22 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
               className={risk.stroke}
               strokeWidth="8"
               strokeDasharray={fillDasharray}
-              strokeDashoffset={baseOffset}
+              strokeDashoffset={0}
               strokeLinecap="round"
             />
           )}
         </svg>
 
-        <div aria-hidden="true" className="flex flex-col items-center justify-center z-10 mt-4 md:mt-6">
-          <div className={`font-mono text-[52px] md:text-[72px] font-bold leading-none ${risk.color}`}>
+        <div aria-hidden="true" className="flex flex-col items-center justify-center z-10 -translate-y-1 md:translate-y-0">
+          <div className={`font-mono text-[40px] md:text-[56px] font-bold leading-none ${risk.color}`}>
             {currentScore}
           </div>
-          <div className="font-mono text-[14px] md:text-[18px] text-[#7A786F] mt-1">
+          <div className="font-mono text-[14px] md:text-[18px] leading-tight text-[#7A786F] mt-1">
             /100
           </div>
           
           <div 
-            className={`font-sans text-[11px] font-medium uppercase tracking-[0.07em] mt-2 md:mt-3 ${risk.color}`}
+            className={`font-sans text-[10px] md:text-[11px] leading-4 font-medium uppercase tracking-[0.07em] mt-1 md:mt-3 ${risk.color}`}
             style={{
               opacity: isDone ? 1 : 0,
               transition: "opacity var(--duration-fast) var(--ease-out)"

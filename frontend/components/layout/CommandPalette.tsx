@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { searchCompanies } from "@/lib/api/company";
 import { useDebounce } from "@/lib/hooks/useDebounce";
-import type { Company } from "@/types/company";
+import type { CompanySearchResult } from "@/types/company";
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard" },
@@ -24,7 +24,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Company[]>([]);
+  const [results, setResults] = useState<CompanySearchResult[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const debouncedQuery = useDebounce(query, 220);
@@ -69,8 +69,14 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   }, [debouncedQuery]);
 
   const items = query.trim()
-    ? results.map((c) => ({ label: c.name, sub: c.ticker, href: `/company/${c.ticker}` }))
-    : NAV_ITEMS.map((n) => ({ label: n.label, sub: undefined, href: n.href }));
+    ? results.map((c) => ({
+      key: c.ticker,
+      label: c.name,
+      ticker: c.ticker,
+      exchange: c.exchange,
+      href: `/company/${encodeURIComponent(c.ticker)}`,
+    }))
+    : NAV_ITEMS.map((n) => ({ ...n, key: n.href, ticker: null, exchange: null }));
 
   const navigate = useCallback((href: string) => {
     onClose();
@@ -188,7 +194,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
               </li>
             )}
             {items.map((item, i) => (
-              <li key={item.href} role="presentation">
+              <li key={item.key} role="presentation">
                 <button
                   id={`palette-option-${i}`}
                   role="option"
@@ -199,9 +205,11 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                   onMouseEnter={() => setActiveIndex(i)}
                   onClick={() => navigate(item.href)}
                 >
-                  <span className="font-sans text-[14px] text-[#1A1A18]">{item.label}</span>
-                  {item.sub && (
-                    <span className="font-mono text-[12px] text-[#1C3558]">{item.sub}</span>
+                  <span className="font-sans text-[14px] text-[#1A1A18] truncate pr-3">{item.label}</span>
+                  {item.ticker && (
+                    <span className="font-mono text-[12px] text-[#1C3558] shrink-0">
+                      {item.ticker}{item.exchange && <span className="text-[#7A786F]"> · {item.exchange}</span>}
+                    </span>
                   )}
                 </button>
               </li>

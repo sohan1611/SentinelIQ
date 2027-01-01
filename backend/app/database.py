@@ -4,6 +4,9 @@ from app.config import settings
 
 engine = create_async_engine(
     settings.DATABASE_URL,
+    # Neon can drop pooled connections when idle compute suspends.
+    pool_pre_ping=True,
+    pool_recycle=300,
     echo=False,
     future=True
 )

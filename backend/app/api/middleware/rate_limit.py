@@ -5,12 +5,15 @@ Use as a FastAPI dependency via the rate_limit() factory:
 
     @router.post("/login", dependencies=[Depends(rate_limit("login", 10))])
 """
+import hmac
 import logging
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Callable
 
 from fastapi import HTTPException, Request
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +31,9 @@ _windows: "OrderedDict[tuple[str, str], list[float]]" = OrderedDict()
 def client_ip(request: Request) -> str:
     """Returns the trusted client bucket key used for rate limiting (H-2).
 
-    Resolution order is CF-Connecting-IP, True-Client-IP, the rightmost
-    X-Forwarded-For entry, then the peer address. Cloudflare overwrites
+    The authenticated SentinelIQ proxy takes precedence, followed by
+    CF-Connecting-IP, True-Client-IP, the rightmost X-Forwarded-For entry,
+    then the peer address. Cloudflare overwrites
     ``CF-Connecting-IP`` on every request, so it is stable per client and
     cannot be spoofed by callers; it is therefore the preferred key for this
     deployment. ``True-Client-IP`` is the equivalent Cloudflare header on
@@ -44,6 +48,19 @@ def client_ip(request: Request) -> str:
     retained as the non-Cloudflare fallback.
     """
     xff = request.headers.get("x-forwarded-for")
+    proxy_secret = settings.PROXY_SHARED_SECRET
+    proxy_key = request.headers.get("x-sentineliq-proxy-key", "")
+    proxy_ip = request.headers.get("x-sentineliq-client-ip", "").strip()
+    if (
+        proxy_secret
+        and hmac.compare_digest(proxy_key.encode("utf-8"), proxy_secret.encode("utf-8"))
+        and proxy_ip
+    ):
+        logger.info(
+            "rate_limit client_ip resolved",
+            extra={"xff_raw": xff, "resolved_ip": proxy_ip, "source": "sentineliq-proxy"},
+        )
+        return proxy_ip
 
     for header, source in (
         ("cf-connecting-ip", "cf-connecting-ip"),

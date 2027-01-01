@@ -1,6 +1,6 @@
 # PROJECT_STATE — SentinelIQ
 
-**Date:** 2026-07-05
+**Date:** 2026-12-10
 **Status:** Authoritative current-state summary. Supersedes the forward-looking framing of
 the mid-June 2026 planning docs; see `CLAUDE.md`'s amendment log for the detailed, phase-by-phase
 ledger.
@@ -9,10 +9,9 @@ ledger.
 
 ## Where it stands
 
-SentinelIQ has been **live** on Render (backend) and Vercel (frontend) since ~Phase 30 —
-both auto-deploy from `main`. Development has since shipped through **Phase 54**. For the
-full phase-by-phase history, rulings, and rationale, see the amendment log at the top of
-`CLAUDE.md` — this document is a pointer and summary, not a duplicate of that ledger.
+SentinelIQ has been deployed on Render (backend) and Vercel (frontend) since
+Phase 30. Development has shipped through **Phase 69**. See the amendment log in
+[CLAUDE.md](CLAUDE.md) for the phase history and architectural decisions.
 
 ---
 
@@ -41,23 +40,30 @@ as future. All of the following have since shipped:
 | 52 | Frontend test infrastructure + first suite (U-5 Step 1) |
 | 53 | Real JWT token revocation (E-2) |
 | 54 | Auth-gated analysis-output read endpoints (S-3) |
+| 55 | Negation-aware RSS sentiment using VADER with a finance lexicon |
+| 56 | Expanded frontend unit test coverage |
+| 57 | Reconciled planning documents with shipped functionality |
+| 58 | Built the SEC EDGAR 10-K/10-Q MD&A extractor |
+| 59 | Reduced Neon idle compute with shallow liveness, a separate DB probe, and less frequent background jobs |
+| 60 | Added safe-mode switches and on-demand reaping to reduce idle DB traffic |
+| 61 | Upgraded yfinance to 1.5.2 and restored financial statement ingestion |
+| 62 | Sanitized the backend URL environment value to handle a leading BOM and other invisible characters |
+| 63 | Enforced the backend password policy and corrected client IP resolution for rate limiting |
+| 64 | Skipped same-day narrative comparisons and refreshed the trend chart after new analyses |
+| 65 | Added pipeline signal monitoring to the shallow health probe |
+| 66 | Wired SEC MD&A into narrative scoring with a headline fallback |
+| 67 | Preserved usable financial data when statement periods differ |
+| 68 | Added a data-source coverage sweep across varied tickers |
+| 69 | Added the same-origin API proxy, revised landing-page claims, enabled account settings and self-service deletion, broadened name search, and updated the landing-page gauge and mobile layout |
 | 22 *(earlier)* | Legal pages: Terms, Privacy, Methodology, Data Sources |
-
----
-
-## In-flight
-
-- **PR #36** — Phase 55: negation-aware news sentiment (VADER)
-- **PR #37** — Phase 56: frontend test coverage, 17 → 128 tests
 
 ---
 
 ## Open items / forward backlog
 
-- **Narrative module is still zero-weight / experimental** — it scores news *mood*, not
-  management transcripts, and does not yet contribute to the Integrity Score.
-- **This doc-reconciliation pass** (Phase 57) — bringing the stale planning docs into truth.
-- **Narrative-from-EDGAR spike** — a proposed, owner-gated path to make the narrative
-  module honest using free EDGAR text instead of a paid transcript vendor.
-- **Paid Horizon-2 levers** (transcript vendor, sector-relative data, etc.) remain
-  owner-gated and out of scope while the project holds to its ~$0/month budget ceiling.
+- Narrative remains experimental and zero-weight. Assigning it a weight after
+  validation is an owner decision.
+- MD&A extraction is heuristic and can return partial excerpts or miss sections.
+- Refresh tokens are still unimplemented.
+- Pinned Vercel aliases can continue serving older deployments. See the
+  [alias list and canonical origin](docs/deployment.md#vercel-aliases).

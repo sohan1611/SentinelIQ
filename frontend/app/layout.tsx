@@ -24,9 +24,13 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: 'swap' 
 });
 
+const title = "SentinelIQ | Corporate Fraud Early Warning";
+const description = "Screen public companies for accounting red flags: a 0–100 Corporate Integrity Score with plain-language explanations, built on financial statements, SEC filings and news.";
+
 export const metadata: Metadata = {
-  title: "SentinelIQ | Corporate Fraud Early Warning",
-  description: "Detect early warning signs of corporate fraud.",
+  title,
+  description,
+  openGraph: { title, description, type: "website", siteName: "SentinelIQ" },
 };
 
 export default function RootLayout({

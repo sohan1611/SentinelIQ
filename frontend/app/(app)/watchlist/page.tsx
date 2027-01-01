@@ -58,9 +58,9 @@ export default function WatchlistPage() {
     <div className="w-full max-w-[1200px]">
 
       {/* Page Heading Row */}
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col items-start gap-3 mb-6 sm:flex-row sm:justify-between sm:items-center">
         <h1 className="font-sans text-[22px] font-semibold text-[#1A1A18]">Watchlist</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {selected.size > 0 && (
             <Button
               variant="secondary"
@@ -128,7 +128,7 @@ export default function WatchlistPage() {
           </div>
 
           {/* Desktop Watchlist */}
-          <div className="hidden md:block bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] overflow-hidden">
+          <div className="hidden md:block w-full max-w-full overflow-x-auto bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px]">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E3DFD8]">

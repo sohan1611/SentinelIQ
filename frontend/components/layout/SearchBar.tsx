@@ -5,9 +5,10 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "../ui/Button";
+import { useAuth } from "@/contexts/AuthContext";
 import { useDebounce } from "@/lib/hooks/useDebounce";
 import { searchCompanies } from "@/lib/api/company";
-import type { Company } from "@/types/company";
+import type { CompanySearchResult } from "@/types/company";
 
 interface SearchBarProps {
   variant?: "hero" | "compact";
@@ -19,6 +20,8 @@ interface SearchBarProps {
 
 export function SearchBar({ variant = "hero", forceState, placeholder, initialValue }: SearchBarProps) {
   const router = useRouter();
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const canSearch = !isAuthLoading && !!user;
   const isHero = variant === "hero";
   const isDemo = forceState !== undefined;
 
@@ -28,7 +31,7 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
   const [isFocused, setIsFocused] = useState(forceState === "focused" || forceState === "typed");
   const [isSubmitting, setIsSubmitting] = useState(forceState === "loading");
 
-  const [results, setResults] = useState<Company[]>([]);
+  const [results, setResults] = useState<CompanySearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
   const [dropdownActive, setDropdownActive] = useState(false);
@@ -47,7 +50,7 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
   useEffect(() => {
     if (isDemo) return;
     const q = debouncedValue.trim();
-    if (q.length === 0) {
+    if (!canSearch || q.length === 0) {
       setResults([]);
       setIsSearching(false);
       return;
@@ -67,7 +70,7 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
     return () => {
       cancelled = true;
     };
-  }, [debouncedValue, isDemo]);
+  }, [canSearch, debouncedValue, isDemo]);
 
   useEffect(() => {
     if (shouldShowDropdown) {
@@ -87,9 +90,10 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
       setIsSubmitting(true);
       return;
     }
-    if (trimmed.length === 0) return;
+    if (isAuthLoading || trimmed.length === 0) return;
+    const searchPath = `/search?q=${encodeURIComponent(trimmed)}`;
     setIsSubmitting(true);
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+    router.push(canSearch ? searchPath : `/register?next=${encodeURIComponent(searchPath)}`);
   };
 
   const focusStyles = isFocused ? "border-[#1C3558] ring-0" : "border-[#E3DFD8]";
@@ -116,6 +120,7 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
               type="submit"
               variant="primary"
               isLoading={isSubmitting}
+              disabled={!isDemo && isAuthLoading}
               className="h-[40px] px-6"
             >
               Search
@@ -130,6 +135,7 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
             type="submit"
             variant="primary"
             isLoading={isSubmitting}
+            disabled={!isDemo && isAuthLoading}
             className="w-full h-[44px]"
           >
             Search
@@ -140,7 +146,7 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
       {/* Dropdown Suggestion Box */}
       {dropdownActive && (
         <div
-          className={`absolute left-0 w-full bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] z-50 overflow-hidden shadow-sm ${isHero ? "top-[calc(100%-48px)] md:top-[calc(100%+8px)]" : "top-[calc(100%+8px)]"}`}
+          className="absolute left-0 top-full mt-2 w-full bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] z-50 overflow-hidden"
           style={{
             opacity: dropdownVisible ? 1 : 0,
             transform: dropdownVisible ? "translateY(0)" : "translateY(-8px)",
@@ -164,15 +170,21 @@ export function SearchBar({ variant = "hero", forceState, placeholder, initialVa
                 <span className="font-mono text-[12px] text-[#1C3558]">WIRE</span>
               </div>
             </>
+          ) : !canSearch ? (
+            <div className="flex items-center px-4 py-3 min-h-[48px] font-sans text-[13px] text-[#7A786F]">
+              Press Enter to search — a free account is required.
+            </div>
           ) : results.length > 0 ? (
             results.map((c) => (
               <Link
-                key={c.id}
-                href={`/company/${c.ticker}`}
+                key={c.ticker}
+                href={`/company/${encodeURIComponent(c.ticker)}`}
                 className="flex justify-between items-center px-4 py-3 min-h-[48px] border-b border-[#E3DFD8] last:border-b-0 hover:bg-[#F1EFE9] transition-colors var(--duration-instant) var(--ease-out) cursor-pointer"
               >
                 <span className="font-sans text-[14px] font-semibold text-[#1A1A18] truncate pr-3">{c.name}</span>
-                <span className="font-mono text-[12px] text-[#1C3558] shrink-0">{c.ticker}</span>
+                <span className="font-mono text-[12px] text-[#1C3558] shrink-0">
+                  {c.ticker}{c.exchange && <span className="text-[#7A786F]"> · {c.exchange}</span>}
+                </span>
               </Link>
             ))
           ) : (

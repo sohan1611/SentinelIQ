@@ -36,6 +36,10 @@ def client_no_auth():
 
 
 @pytest.mark.parametrize("method,path", [
+    ("PATCH", "/api/v1/auth/me"),
+    ("POST", "/api/v1/auth/change-password"),
+    ("DELETE", "/api/v1/auth/me"),
+    ("GET", "/api/v1/analysis/usage"),
     ("GET", "/api/v1/analysis/compare?tickers=AAPL,MSFT"),
     ("GET", "/api/v1/analysis/00000000-0000-0000-0000-000000000000/status"),
     ("GET", "/api/v1/analysis/company/AAPL"),

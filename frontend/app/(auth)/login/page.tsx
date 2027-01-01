@@ -1,31 +1,47 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiError } from "@/types/api";
 import { ROUTES } from "@/lib/constants/routes";
+import { safeNextPath } from "@/lib/utils/safeNext";
 
 type State = "default" | "loading" | "error";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
-  const { login } = useAuth();
+  const next = safeNextPath(useSearchParams().get("next"));
+  const destination = next ?? ROUTES.dashboard;
+  const { login, user, isLoading: isAuthLoading } = useAuth();
   const [state, setState] = useState<State>("default");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  useEffect(() => {
+    if (!isAuthLoading && user && state !== "loading") router.replace(destination);
+  }, [destination, isAuthLoading, router, state, user]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuthLoading || user || state === "loading") return;
     setState("loading");
 
     try {
       await login({ email, password });
-      router.push(ROUTES.dashboard);
+      router.push(destination);
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setState("error");
@@ -34,6 +50,8 @@ export default function LoginPage() {
 
   const isError = state === "error";
   const isLoading = state === "loading";
+
+  if (user) return null;
 
   return (
     <div className="w-full">
@@ -118,6 +136,7 @@ export default function LoginPage() {
             variant="primary"
             className="w-full mt-[4px]"
             isLoading={isLoading}
+            disabled={isAuthLoading || !!user}
             loadingText="Signing in..."
           >
             Sign In
@@ -129,7 +148,7 @@ export default function LoginPage() {
         <span className="font-sans text-[13px] text-[#7A786F]">
           Don&apos;t have an account?{" "}
         </span>
-        <Link href="/register" className="font-sans text-[13px] text-[#1C3558] hover:underline">
+        <Link href={next ? `${ROUTES.register}?next=${encodeURIComponent(next)}` : ROUTES.register} className="font-sans text-[13px] text-[#1C3558] hover:underline">
           Get started →
         </Link>
       </div>

@@ -153,6 +153,7 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from app.api.middleware.rate_limit import client_ip, rate_limit
+from app.config import settings
 
 
 def _phase63_request(headers: dict[str, str]) -> Request:
@@ -216,6 +217,35 @@ def test_client_ip_ignores_empty_cf_connecting_ip():
     )
 
     assert client_ip(request) == "203.0.113.12"
+
+
+@pytest.mark.parametrize(("secret", "key", "proxy_ip", "expected"), [
+    ("test-proxy-key", "test-proxy-key", " 203.0.113.1 ", "203.0.113.1"),
+    ("test-proxy-key", "wrong-key", "203.0.113.1", "192.0.2.1"),
+    ("test-proxy-key", "é", "203.0.113.1", "192.0.2.1"),
+    ("test-proxy-key", None, "203.0.113.1", "192.0.2.1"),
+    ("test-proxy-key", "test-proxy-key", "  ", "192.0.2.1"),
+    ("", "test-proxy-key", "203.0.113.1", "192.0.2.1"),
+])
+def test_client_ip_trusts_only_authenticated_proxy_headers(monkeypatch, secret, key, proxy_ip, expected):
+    monkeypatch.setattr(settings, "PROXY_SHARED_SECRET", secret)
+    headers = {"CF-Connecting-IP": "192.0.2.1", "X-SentinelIQ-Client-IP": proxy_ip}
+    if key is not None:
+        headers["X-SentinelIQ-Proxy-Key"] = key
+
+    assert client_ip(_phase63_request(headers)) == expected
+
+
+async def test_proxy_client_ip_shares_a_bucket_across_different_egress_ips(monkeypatch):
+    monkeypatch.setattr(settings, "PROXY_SHARED_SECRET", "test-proxy-key")
+    limiter = rate_limit("proxy-client-ip", 1)
+    headers = {"X-SentinelIQ-Proxy-Key": "test-proxy-key", "X-SentinelIQ-Client-IP": "203.0.113.14"}
+    await limiter(_phase63_request({**headers, "CF-Connecting-IP": "192.0.2.8"}))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await limiter(_phase63_request({**headers, "CF-Connecting-IP": "192.0.2.9"}))
+
+    assert exc_info.value.status_code == 429
 
 
 async def test_rate_limit_uses_cf_connecting_ip_for_a_shared_bucket():

@@ -13,7 +13,7 @@ from app.models.company import Company
 from app.models.analysis_result import AnalysisResult
 from app.models.analysis_run import AnalysisRun
 from app.models.red_flag import RedFlag
-from app.schemas.analysis import AnalysisRunRequest, AnalysisRunResponse, AnalysisStatusResponse, AnalysisResultResponse, AnalysisHistoryItem, RedFlagResponse, CompareItemResponse
+from app.schemas.analysis import AnalysisRunRequest, AnalysisRunResponse, AnalysisStatusResponse, AnalysisResultResponse, AnalysisHistoryItem, AnalysisUsageResponse, RedFlagResponse, CompareItemResponse
 from app.services.audit_log import log_action
 from app.tasks.analysis_worker import run_full_analysis
 from app.tasks.reaper import maybe_reap_stuck_analyses
@@ -42,6 +42,27 @@ def _free_tier_usage_query(user_id, since):
     )
 
 
+def _quota_month_bounds(now: datetime) -> tuple[datetime, datetime]:
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    reset = (start + timedelta(days=32)).replace(day=1)
+    return start.replace(tzinfo=None), reset
+
+
+@router.get("/usage", response_model=AnalysisUsageResponse)
+async def get_analysis_usage(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    start, resets_at = _quota_month_bounds(datetime.now(timezone.utc))
+    result = await db.execute(_free_tier_usage_query(current_user.id, start))
+    used = result.scalar() or 0
+    limit = FREE_TIER_MONTHLY_LIMIT if current_user.tier == "free" else None
+    return AnalysisUsageResponse(
+        used=used,
+        limit=limit,
+        remaining=max(0, limit - used) if limit is not None else None,
+        resets_at=resets_at,
+        tier=current_user.tier,
+    )
+
+
 @router.post("/run", response_model=AnalysisRunResponse, dependencies=[Depends(rate_limit("analysis_run", 20))])
 async def run_analysis(
     request: AnalysisRunRequest,
@@ -52,14 +73,20 @@ async def run_analysis(
 ):
     ticker = request.ticker.upper()
 
-    first_day_of_month = datetime.now(timezone.utc).replace(tzinfo=None, day=1, hour=0, minute=0, second=0, microsecond=0)
+    first_day_of_month, resets_at = _quota_month_bounds(datetime.now(timezone.utc))
     count_res = await db.execute(_free_tier_usage_query(current_user.id, first_day_of_month))
     count = count_res.scalar() or 0
 
     if count >= FREE_TIER_MONTHLY_LIMIT and current_user.tier == "free":
         raise HTTPException(
             status_code=403,
-            detail={"error": {"code": "LIMIT_REACHED", "message": "Monthly analysis limit reached. Upgrade to Pro."}}
+            detail={"error": {
+                "code": "LIMIT_REACHED",
+                "message": (
+                    f"You've used all {FREE_TIER_MONTHLY_LIMIT} free analyses for this month. "
+                    f"Your quota resets on {resets_at:%b} {resets_at.day} (UTC)."
+                ),
+            }},
         )
 
     res = await db.execute(select(Company).where(Company.ticker == ticker))

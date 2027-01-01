@@ -19,3 +19,18 @@ export function logout(): Promise<void> {
 export function getMe(): Promise<User> {
   return apiRequest<User>("/auth/me")
 }
+
+export function updateProfile(fullName: string): Promise<User> {
+  return apiRequest<User>("/auth/me", { method: "PATCH", body: { full_name: fullName } })
+}
+
+export function changePassword(currentPassword: string, newPassword: string): Promise<{ status: "ok" }> {
+  return apiRequest<{ status: "ok" }>("/auth/change-password", {
+    method: "POST",
+    body: { current_password: currentPassword, new_password: newPassword },
+  })
+}
+
+export function deleteAccount(password: string): Promise<{ status: "ok" }> {
+  return apiRequest<{ status: "ok" }>("/auth/me", { method: "DELETE", body: { password } })
+}

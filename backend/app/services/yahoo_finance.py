@@ -5,8 +5,11 @@ import yfinance as yf
 logger = logging.getLogger(__name__)
 from fastapi import HTTPException
 from app.services import cache
+from app.services.exchanges import normalize_exchange
 
 YFINANCE_TIMEOUT_SECONDS = 20.0
+SEARCH_TIMEOUT_SECONDS = 6.0
+SEARCH_CACHE_TTL_SECONDS = 6 * 60 * 60
 
 # curl_cffi impersonates Chrome at the TLS layer (JA3/JA4 fingerprint), which is
 # what Yahoo Finance's Cloudflare protection checks. A plain requests.Session with
@@ -28,6 +31,48 @@ except ImportError:
 
 def _ticker(symbol: str) -> yf.Ticker:
     return yf.Ticker(symbol, session=_YF_SESSION)
+
+
+async def search_tickers(query: str, limit: int = 8) -> list[dict]:
+    query = query.strip()
+    if not query or limit <= 0:
+        return []
+    cache_key = f"company:search:{query.lower()}"
+
+    def _search():
+        return yf.Search(query, max_results=limit, news_count=0).quotes
+
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            cached_limit, cached_results = cached
+            if cached_limit >= limit:
+                return cached_results[:limit]
+
+        quotes = await asyncio.wait_for(asyncio.to_thread(_search), timeout=SEARCH_TIMEOUT_SECONDS)
+        results = []
+        seen = set()
+        for quote in quotes:
+            if quote.get("quoteType") != "EQUITY":
+                continue
+            ticker = (quote.get("symbol") or "").strip().upper()
+            name = (quote.get("longname") or "").strip() or (quote.get("shortname") or "").strip()
+            if not ticker or not name or ticker in seen:
+                continue
+            seen.add(ticker)
+            results.append({
+                "ticker": ticker,
+                "name": name,
+                "exchange": normalize_exchange(quote.get("exchange") or quote.get("exchDisp")),
+            })
+            if len(results) == limit:
+                break
+
+        cache.set(cache_key, (limit, results), ttl_seconds=SEARCH_CACHE_TTL_SECONDS)
+        return results
+    except Exception as exc:
+        logger.warning("Yahoo ticker search failed: %s", type(exc).__name__)
+        return []
 
 
 async def fetch_company_info(ticker: str) -> dict:

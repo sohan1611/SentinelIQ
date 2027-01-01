@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SearchBar } from "@/components/layout/SearchBar";
 import { Badge } from "@/components/ui/Badge";
 
@@ -16,7 +17,7 @@ export default function LandingPage() {
         </h1>
         
         <p className="font-sans text-[15px] md:text-[18px] text-text-secondary leading-[1.65] max-w-[560px] mb-10 md:mb-12">
-          SentinelIQ analyzes financial statements, public governance disclosures, and news coverage to surface early warning signs of corporate fraud — before they become public knowledge.
+          SentinelIQ screens public companies for accounting red flags. It reads financial statements, SEC filings and news coverage, scores what it finds from <span className="font-mono">0</span> to <span className="font-mono">100</span>, and explains every flag in plain language.
         </p>
 
         <div className="w-full max-w-[640px] mb-4">
@@ -24,25 +25,7 @@ export default function LandingPage() {
         </div>
         
         <div className="font-sans text-[11px] md:text-[12px] text-text-muted">
-          No account required for a preview.
-        </div>
-      </section>
-
-      {/* SECTION 3 — Trust Strip */}
-      <section className="border-t border-b border-border py-8 md:py-6 px-5 md:px-6">
-        <div className="max-w-[1080px] mx-auto flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6">
-          <span className="font-sans text-[10px] uppercase tracking-[0.08em] text-text-muted text-center md:text-left">
-            SIGNALS IDENTIFIED IN
-          </span>
-          <div className="font-sans text-[13px] text-text-secondary flex flex-col md:flex-row items-center gap-3 md:gap-3 text-center">
-            <span>Enron</span>
-            <span className="text-border hidden md:inline">·</span>
-            <span>Wirecard</span>
-            <span className="text-border hidden md:inline">·</span>
-            <span>Satyam Computer Services</span>
-            <span className="text-border hidden md:inline">·</span>
-            <span>Luckin Coffee</span>
-          </div>
+          Free account · <span className="font-mono">5</span> analyses a month · No credit card
         </div>
       </section>
 
@@ -55,10 +38,10 @@ export default function LandingPage() {
               FINANCIAL FORENSICS
             </div>
             <h3 className="font-sans text-[17px] font-semibold text-text-primary leading-[1.4] mb-4">
-              Revenue growth that doesn’t match cash flow is always the first warning sign.
+              Revenue growth that doesn&apos;t match cash flow is a classic warning sign.
             </h3>
             <p className="font-sans text-[14px] text-text-secondary leading-[1.7]">
-              SentinelIQ tracks the gap between reported earnings and actual cash generation — a disconnect that preceded every major accounting scandal of the past two decades.
+              SentinelIQ tracks the gap between reported earnings and the cash a business actually generates — plus receivables, margins and debt load across several years of statements.
             </p>
           </div>
 
@@ -67,10 +50,10 @@ export default function LandingPage() {
               NARRATIVE ANALYSIS
             </div>
             <h3 className="font-sans text-[17px] font-semibold text-text-primary leading-[1.4] mb-4">
-              Executives who change their story always leave a record.
+              Management&apos;s own words, compared over time.
             </h3>
             <p className="font-sans text-[14px] text-text-secondary leading-[1.7]">
-              Our AI reviews public news coverage over time, surfacing contradictions, tone shifts, and the creeping vagueness that appears in company statements long before a restatement is filed.
+              For companies that file <span className="font-mono">10-Ks</span> and <span className="font-mono">10-Qs</span> with the SEC, our AI compares the tone of management&apos;s discussion across recent filings and flags sharp shifts. It is experimental and shown for reference — it does not affect the score.
             </p>
           </div>
 
@@ -82,7 +65,7 @@ export default function LandingPage() {
               A CFO resignation is not a routine personnel change.
             </h3>
             <p className="font-sans text-[14px] text-text-secondary leading-[1.7]">
-              Unexpected auditor switches, consecutive director departures, and qualified audit opinions are governance signals that precede regulatory action more often than most investors realize.
+              SentinelIQ scans recent news coverage for executive departures, auditor changes, investigations and lawsuits — and only reports an event when it can quote the source.
             </p>
           </div>
 
@@ -99,7 +82,7 @@ export default function LandingPage() {
             Five independent analyses. One Corporate Integrity Score.
           </h2>
           <p className="font-sans text-[14px] md:text-[15px] text-text-secondary text-center max-w-[560px] leading-[1.7] mb-12 md:mb-16">
-            Every investigation runs five forensic checks in parallel — financial statement quality, cash flow integrity, earnings behavior, governance risk, and management narrative consistency. Results are weighted and combined into a single score from 0 to 100.
+            Every investigation runs five scored checks — revenue quality, cash flow integrity, earnings quality, governance events and news sentiment — and combines them into one score from <span className="font-mono">0</span> to <span className="font-mono">100</span>. A check with no usable data is left out rather than guessed, and a confidence label tells you how complete the picture is.
           </p>
 
           <div className="w-full max-w-[800px]">
@@ -144,97 +127,68 @@ export default function LandingPage() {
               <span className="hidden md:inline">·</span>
               <span>Cash Flow Integrity</span>
               <span className="hidden md:inline">·</span>
-              <span>Governance Risk</span>
-              <span className="hidden md:inline">·</span>
               <span>Earnings Quality</span>
               <span className="hidden md:inline">·</span>
-              <span>Narrative Consistency</span>
+              <span>Governance Risk</span>
+              <span className="hidden md:inline">·</span>
+              <span>News Sentiment</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 6 — Case Studies */}
-      <section id="case-studies" className="py-16 md:py-24 px-5 md:px-6 bg-canvas">
+      {/* Backtests */}
+      <section id="backtests" className="py-16 md:py-24 px-5 md:px-6 bg-canvas">
         <div className="max-w-[1080px] mx-auto">
           <div className="font-sans text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-6 text-center md:text-left">
-            RETROACTIVE ANALYSIS
+            BACKTESTS
           </div>
           <h2 className="font-sans text-[22px] md:text-[24px] font-semibold text-text-primary max-w-[480px] mb-6 text-center md:text-left mx-auto md:mx-0">
-            The warning signs were there. Most investors didn’t know where to look.
+            We test the model on known frauds — and publish what it misses.
           </h2>
           <p className="font-sans text-[14px] text-text-secondary max-w-[520px] leading-[1.7] mb-10 md:mb-12 text-center md:text-left mx-auto md:mx-0">
-            SentinelIQ’s scoring model has been back-tested against companies where fraud was later confirmed. In each case, warning signals were detectable months or years before public exposure.
+            Two historical backtests ship with the code, run on reconstructed figures from each company&apos;s published statements. They show what the scoring engine catches today — and where its blind spots are.
           </p>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-10">
-            {/* Tile 1 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-10">
             <div className="bg-surface border border-border rounded-[8px] p-4 md:p-5 flex flex-col">
               <div className="font-sans text-[14px] font-semibold text-text-primary mb-1">Enron Corporation</div>
-              <div className="font-mono text-[12px] text-navy mb-4 md:mb-6">ENE</div>
-              <div className="flex items-baseline mb-4">
-                <span className="font-mono text-[28px] md:text-[36px] font-bold text-risk-high">28</span>
-                <span className="font-sans text-[12px] md:text-[16px] text-text-secondary ml-1">/ 100</span>
+              <div className="font-mono text-[12px] text-navy mb-4 md:mb-6">
+                ENE <span className="text-text-secondary">· FY1997–FY2000</span>
+              </div>
+              <div className="flex items-baseline mb-4 font-mono">
+                <span className="text-[28px] md:text-[36px] font-bold text-navy">78</span>
+                <span className="text-[12px] md:text-[16px] text-text-secondary ml-1">/100</span>
               </div>
               <div className="mb-4">
-                <Badge risk="high">HIGH RISK</Badge>
+                <Badge risk="low">LOW RISK</Badge>
               </div>
               <p className="font-sans text-[11px] md:text-[12px] text-text-secondary leading-[1.6]">
-                Revenue–cash flow divergence detected 18 months before Chapter 11 filing.
+                Revenue Quality scored <span className="font-mono">5/100</span> — revenue grew far faster than operating cash flow. The overall score still landed in Low Risk: Enron&apos;s off-balance-sheet debt never appeared on its reported balance sheet, so the debt and cash-flow checks read clean.
               </p>
             </div>
 
-            {/* Tile 2 */}
             <div className="bg-surface border border-border rounded-[8px] p-4 md:p-5 flex flex-col">
               <div className="font-sans text-[14px] font-semibold text-text-primary mb-1">Wirecard AG</div>
-              <div className="font-mono text-[12px] text-navy mb-4 md:mb-6">WDI.DE</div>
-              <div className="flex items-baseline mb-4">
-                <span className="font-mono text-[28px] md:text-[36px] font-bold text-risk-high">22</span>
-                <span className="font-sans text-[12px] md:text-[16px] text-text-secondary ml-1">/ 100</span>
+              <div className="font-mono text-[12px] text-navy mb-4 md:mb-6">
+                WDI <span className="text-text-secondary">· FY2016–FY2018</span>
+              </div>
+              <div className="flex items-baseline mb-4 font-mono">
+                <span className="text-[28px] md:text-[36px] font-bold text-risk-moderate">60</span>
+                <span className="text-[12px] md:text-[16px] text-text-secondary ml-1">/100</span>
               </div>
               <div className="mb-4">
-                <Badge risk="high">HIGH RISK</Badge>
+                <Badge risk="moderate">MODERATE RISK</Badge>
               </div>
               <p className="font-sans text-[11px] md:text-[12px] text-text-secondary leading-[1.6]">
-                Receivables anomaly and auditor tension flagged Q3 2018 — 18 months before collapse.
-              </p>
-            </div>
-
-            {/* Tile 3 */}
-            <div className="bg-surface border border-border rounded-[8px] p-4 md:p-5 flex flex-col">
-              <div className="font-sans text-[14px] font-semibold text-text-primary mb-1">Satyam Computer Services</div>
-              <div className="font-mono text-[12px] text-navy mb-4 md:mb-6">SAY</div>
-              <div className="flex items-baseline mb-4">
-                <span className="font-mono text-[28px] md:text-[36px] font-bold text-risk-high">31</span>
-                <span className="font-sans text-[12px] md:text-[16px] text-text-secondary ml-1">/ 100</span>
-              </div>
-              <div className="mb-4">
-                <Badge risk="high">HIGH RISK</Badge>
-              </div>
-              <p className="font-sans text-[11px] md:text-[12px] text-text-secondary leading-[1.6]">
-                Cash balance inconsistencies and governance deterioration across 4 quarters.
-              </p>
-            </div>
-
-            {/* Tile 4 */}
-            <div className="bg-surface border border-border rounded-[8px] p-4 md:p-5 flex flex-col">
-              <div className="font-sans text-[14px] font-semibold text-text-primary mb-1">Luckin Coffee Inc.</div>
-              <div className="font-mono text-[12px] text-navy mb-4 md:mb-6">LK</div>
-              <div className="flex items-baseline mb-4">
-                <span className="font-mono text-[28px] md:text-[36px] font-bold text-risk-severe">19</span>
-                <span className="font-sans text-[12px] md:text-[16px] text-text-secondary ml-1">/ 100</span>
-              </div>
-              <div className="mb-4">
-                <Badge risk="severe">SEVERE RISK</Badge>
-              </div>
-              <p className="font-sans text-[11px] md:text-[12px] text-text-secondary leading-[1.6]">
-                Negative free cash flow for 3 consecutive quarters despite reported revenue acceleration.
+                Revenue Quality scored <span className="font-mono">10/100</span> and debt stress <span className="font-mono">30/100</span>. The cash-flow and earnings checks read clean — the fraud lived in fictitious cash and receivables, which no current module examines directly.
               </p>
             </div>
           </div>
 
           <p className="font-sans text-[11px] text-text-muted text-center italic">
-            Scores are retroactive estimates based on publicly available data at the time. Not investment advice.
+            Backtests use illustrative reconstructions of historical statements, not exact filed figures. Scores are screening signals — not accusations or investment advice.{" "}
+            <Link href="/methodology" className="text-navy hover:underline">How scores are calculated →</Link>
           </p>
         </div>
       </section>
@@ -243,10 +197,10 @@ export default function LandingPage() {
       <section className="bg-surface border-t border-b border-border py-16 md:py-24 px-5 md:px-6">
         <div className="max-w-[720px] mx-auto flex flex-col items-center text-center">
           <h2 className="font-sans text-[22px] md:text-[28px] font-semibold text-text-primary mb-4 md:mb-6">
-            Start with any company.
+            Start with any public company.
           </h2>
           <p className="font-sans text-[14px] md:text-[15px] text-text-secondary max-w-[440px] leading-[1.65] mb-8 md:mb-10">
-            Enter a stock ticker or company name to see the Corporate Integrity Score and key risk signals. No account required.
+            Search by ticker or company name — for example <span className="font-mono">AAPL</span>, Coca-Cola or Microsoft. Create a free account to run your first analysis.
           </p>
           <div className="w-full max-w-[640px]">
             <SearchBar variant="hero" />

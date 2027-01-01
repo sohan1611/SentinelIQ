@@ -2,61 +2,68 @@
 
 ## Component map
 
-```
+```text
 Browser
-  └─ Next.js 14 (Vercel)
-       └─ REST API calls → FastAPI (Render free tier)
-                              ├─ PostgreSQL (Render free tier, 1 GB)
-                              │    └─ Alembic migrations (3 files, 9 tables)
-                              ├─ yfinance (Yahoo Finance) — financial statements
-                              ├─ feedparser (Google News RSS etc.) — news headlines
-                              └─ Google Gemini 2.5 Flash — governance + narrative scoring + report
+  └─ Next.js 15 on Vercel
+       └─ Same-origin /api/v1/* proxy → Cloudflare → FastAPI on Render (paid Starter)
+                                                       ├─ Neon Postgres (Alembic migrations)
+                                                       ├─ Yahoo Finance (yfinance statements and name search)
+                                                       ├─ SEC EDGAR (XBRL facts and 10-K/10-Q MD&A)
+                                                       ├─ Public RSS feeds (news)
+                                                       └─ Gemini 2.5 Flash (governance, narrative, and reports)
 ```
+
+The browser calls the frontend origin. Next.js middleware rewrites `/api/v1/*`
+to the backend origin configured by `BACKEND_URL`. The auth cookie stays first-party
+in the browser. See [proxy and cookie configuration](deployment.md#proxy--cookies-phase-69).
 
 ## Request flow for a full analysis
 
-1. `POST /api/v1/analysis/run` — auth check, free-tier quota check, cache check
-2. If no cached result: create `AnalysisResult(status="pending")`, schedule background task
-3. Background task (`analysis_worker.py`) runs 7 stages in sequence:
-   - **Stage 1 — financials:** fetch yfinance data, persist `FinancialData` rows
-   - **Stage 2 — forensics:** run 4 forensic modules, persist `RedFlag` rows
-   - **Stage 3 — governance:** fetch news text, call Gemini, persist governance events as `RedFlag` rows
-   - **Stage 4 — narrative:** fetch 5 news headlines, call Gemini per headline, persist `NarrativeSnapshot` rows
-   - **Stage 5 — news sentiment:** keyword sentiment over RSS feeds
-   - **Stage 6 — score persist:** renormalized weighted average → `AnalysisResult` scores + `module_details`
-   - **Stage 7 — report:** call Gemini, persist `Report`
-4. `GET /api/v1/analysis/{id}/status` polled by frontend every 3s
+1. `POST /api/v1/analysis/run` checks authentication, the free account quota, and the result cache.
+2. On a cache miss, FastAPI creates an `AnalysisResult(status="pending")` and schedules an in-process background task.
+3. `analysis_worker.py` runs seven stages in sequence.
+   - **Financials** fetches Yahoo Finance statements and persists `FinancialData` rows.
+   - **Forensics** runs four deterministic modules and records flags. Where EDGAR facts are available, it checks for restatements and computes parallel as-filed forensic scores.
+   - **Governance** evaluates RSS headlines with Gemini and records grounded events as `RedFlag` rows.
+   - **Narrative** evaluates 10-K/10-Q MD&A with Gemini, using headlines when fewer than two MD&A excerpts are available. It persists narrative snapshots.
+   - **News sentiment** applies VADER to RSS headlines.
+   - **Score persistence** computes the weighted score and stores module details and confidence.
+   - **Report** generates and stores a report.
+4. The frontend polls `GET /api/v1/analysis/{id}/status` every three seconds.
 
-Each stage has its own `try/except`; a failed stage falls back to `None` (excluded from the weighted average) or `50.0` (neutral, for narrative/news). The pipeline always reaches `status="complete"` — it never aborts.
+Stage failures are isolated. Missing weighted scores are excluded when the weighted
+average is calculated. Narrative and news use a neutral fallback of `50.0`. The reaper
+marks stale pending or running jobs as `error` after interrupted deploys or restarts.
 
 ## Key architectural decisions (ADRs)
 
 | ADR | Decision |
 |---|---|
-| ADR-004 | Score-bearing AI calls run at `temperature=0` with pinned `model_id`; prompt + raw response persisted in `module_details.{governance,narrative}.provenance` |
-| ADR-005/006 | Narrative score excluded from the weight vector until a real transcript pipeline exists; the 5 remaining modules are renormalized to sum to 1.0 |
-| ADR-007 | Every user-triggered analysis logs an `AnalysisRun` row for the audit trail, regardless of cache hit |
-| ADR-008 | No Redis, no multi-instance job queue — single-process in-memory cache (keeps hosting at $0) |
-| ADR-010 | Pipeline never aborts on a single stage failure; `status="failed"` is retired |
-| ADR-012 | `/health` is unauthenticated so Render can probe DB connectivity on free-tier restart |
-| ADR-013 | `AnalysisRun.counted=false` on cache-hit re-opens; only fresh computations consume the 5/month free-tier quota |
+| ADR-004 | Governance and narrative calls use a pinned Gemini model at `temperature=0`. Prompts and response metadata are recorded in `module_details.{governance,narrative}.provenance`. |
+| ADR-005/006 | Narrative is experimental and zero-weight pending validation. Since Phase 66 it uses SEC 10-K/10-Q MD&A as its primary input. Available scores from the other five modules are renormalized. |
+| ADR-007 | Every accepted user-triggered analysis records an `AnalysisRun`, including cache hits. |
+| ADR-008 | The deployment uses a single backend process with an in-memory cache and in-process background work. |
+| ADR-010 | Stages isolate failures. `error` is the terminal status for interrupted analyses. |
+| ADR-012 | Render probes unauthenticated `/health` for liveness. `/health/db` checks database connectivity on demand. |
+| ADR-013 | Only fresh computations are counted toward the five-per-month free account quota. |
 
-Full ADR text: `ARCHITECTURAL_DECISIONS.md`.
+[Architectural decisions](../ARCHITECTURAL_DECISIONS.md)
 
-## Database schema (9 tables)
+## Database schema
 
-`users`, `companies`, `financial_data`, `analysis_results`, `red_flags`, `reports`, `watchlist`, `narrative_snapshots`, `analysis_runs`.
-
-Schema is authoritative in `backend/alembic/versions/` (3 migrations). `docker-compose.yml` provides a local PostgreSQL instance for development; run `alembic upgrade head` to initialize it.
+The schema is defined by [Alembic migrations](../backend/alembic/versions/). A local
+PostgreSQL instance is available through [Docker Compose](../docker-compose.yml).
+Run `alembic upgrade head` to initialize the schema.
 
 ## Scoring formula
 
-```
-integrity_score = sum(BASE_WEIGHTS[k] * scores[k] for available k)
-                / sum(BASE_WEIGHTS[k] for available k)
+```text
+integrity_score = round(sum(BASE_WEIGHTS[k] * scores[k] for available k)
+                        / sum(BASE_WEIGHTS[k] for available k), 1)
 
 BASE_WEIGHTS = { financial: 0.3333, cashflow: 0.2222,
                  governance: 0.1667, earnings: 0.1667, news: 0.1111 }
 ```
 
-A module with `None` (stage failure) is excluded from both numerator and denominator — the remaining modules are renormalized automatically. See `docs/scoring-methodology.md` for the per-module algorithms.
+The scorer uses available, non-null weighted module scores. With none available,
+it returns `50.0` at low confidence. [Scoring methodology](scoring-methodology.md)

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { SupportLink } from "@/components/shared/SupportLink"
 
 export const metadata: Metadata = {
   title: "Privacy Policy — SentinelIQ",
@@ -138,11 +139,9 @@ export default function PrivacyPage() {
               6. YOUR RIGHTS
             </div>
             <p className="text-text-secondary">
-              You may request deletion of your account and associated data at any time by
-              contacting us through the feedback mechanism in the application. We will
-              process deletion requests within 30 days. Analysis results that do not
-              contain personally identifiable information may be retained in aggregate
-              or anonymized form.
+              You can delete your account and its associated data at any time from Settings →
+              Account. Deletion is immediate. Company analysis results (which contain no personal
+              data) are kept.
             </p>
           </section>
 
@@ -156,8 +155,7 @@ export default function PrivacyPage() {
               Passwords are stored as bcrypt hashes. Authentication uses short-lived JWT
               tokens. All data in transit is encrypted via TLS. We apply rate limiting on
               authentication and analysis endpoints to reduce abuse risk. No security
-              measure is perfect — if you discover a vulnerability, please report it
-              through the feedback mechanism.
+              measure is perfect — if you discover a vulnerability, please <SupportLink />.
             </p>
           </section>
 
@@ -182,8 +180,7 @@ export default function PrivacyPage() {
               9. CONTACT
             </div>
             <p className="text-text-secondary">
-              Questions about this privacy policy can be directed to the team via the
-              feedback mechanism available within the application.
+              Questions about this policy: <SupportLink />.
             </p>
           </section>
 
