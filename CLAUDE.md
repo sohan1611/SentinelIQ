@@ -1099,7 +1099,7 @@ The core USP: instead of predicting stock prices, it answers
 | AI | Google Gemini 2.5 Flash | Free tier: 1,500 req/day |
 | Finance Data | yfinance | asyncio.to_thread wrapper |
 | News | feedparser (RSS) | 3 feeds per ticker |
-| Auth | JWT + bcrypt | python-jose + passlib |
+| Auth | JWT + bcrypt | PyJWT + passlib |
 | Caching | In-memory Python dict | No Redis — stays free |
 | Frontend host | Vercel | |
 | Backend host | Render | Free tier |
