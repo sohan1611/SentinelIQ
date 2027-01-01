@@ -1,7 +1,7 @@
 from typing import AsyncGenerator, Optional
 
 from fastapi import Depends, HTTPException, Request, status, Cookie
-from jose import jwt, JWTError
+import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
@@ -43,7 +43,7 @@ async def get_current_user(
         if user_id is None:
             raise credentials_exception
         token_data = TokenData(email=user_id)
-    except JWTError:
+    except jwt.PyJWTError:
         raise credentials_exception
 
     # Phase 53 (E-2 free scaffolding): a token revoked via /auth/logout is

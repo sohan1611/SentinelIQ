@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 from sqlalchemy.dialects import postgresql
 
 import app.api.middleware.rate_limit as rate_limit_module

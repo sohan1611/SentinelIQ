@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 import bcrypt
-from jose import jwt, JWTError
+import jwt
 
 from app.api.deps import get_db, get_current_user, get_request_token
 from app.api.middleware.rate_limit import rate_limit, client_ip
@@ -88,7 +88,7 @@ def _current_token_payload(request: Request, sentineliq_token: Optional[str]) ->
     try:
         if token:
             return jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
-    except JWTError:
+    except jwt.PyJWTError:
         pass
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -194,7 +194,7 @@ async def logout(
             if user_id:
                 log_action(db, user_id, "logout", ip_address=client_ip(request))
             await db.commit()
-        except JWTError:
+        except jwt.PyJWTError:
             pass
 
     response.delete_cookie(key="sentineliq_token", path="/")
