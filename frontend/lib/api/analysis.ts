@@ -1,5 +1,5 @@
 import { apiRequest } from "./client"
-import type { AnalysisRunResponse, AnalysisStatus, AnalysisResultWithFlags, AnalysisHistoryItem, AnalysisUsage, CompareItem } from "@/types/analysis"
+import type { AnalysisRunResponse, AnalysisStatus, AnalysisResultWithFlags, AnalysisHistoryItem, AnalysisUsage, CompareItem, RecentAnalysis } from "@/types/analysis"
 
 export function getAnalysisUsage(): Promise<AnalysisUsage> {
   return apiRequest<AnalysisUsage>("/analysis/usage", { cache: "no-store" })
@@ -26,4 +26,8 @@ export function getAnalysisHistory(ticker: string): Promise<AnalysisHistoryItem[
 
 export function compareAnalyses(tickers: string[]): Promise<CompareItem[]> {
   return apiRequest<CompareItem[]>(`/analysis/compare?tickers=${encodeURIComponent(tickers.join(","))}`)
+}
+
+export function getRecentAnalyses(): Promise<RecentAnalysis[]> {
+  return apiRequest<RecentAnalysis[]>("/analysis/recent")
 }

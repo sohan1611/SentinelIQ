@@ -94,7 +94,7 @@ async def test_falls_back_to_news_when_edgar_fetch_raises(monkeypatch):
     assert engine.analyze.await_args.args == ("Acme Corp", news_statements)
 
 
-async def test_sets_neutral_none_source_when_both_sources_have_fewer_than_two_statements(monkeypatch):
+async def test_sets_no_score_and_none_source_when_both_sources_have_fewer_than_two_statements(monkeypatch):
     ctx = _context()
     fetch_edgar = AsyncMock(return_value=[])
     fetch_news = AsyncMock(return_value=[_statement("2026-08-01", "Only one headline.", "News")])
@@ -104,7 +104,7 @@ async def test_sets_neutral_none_source_when_both_sources_have_fewer_than_two_st
 
     await analysis_worker._stage_narrative(ctx)
 
-    assert ctx.scores["narrative"] == 50.0
+    assert ctx.scores["narrative"] is None
     assert ctx.narrative_source == "none"
     assert engine.analyze.await_count == 0
 

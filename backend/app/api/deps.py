@@ -49,13 +49,12 @@ async def get_current_user(
     # Phase 53 (E-2 free scaffolding): a token revoked via /auth/logout is
     # rejected here even though its signature/exp are otherwise still valid
     # -- this is the actual kill switch a leaked token previously had none of.
+    # Checked in the same query as the user lookup to save a round trip.
+    query = select(User).where(User.id == user_id)
     jti = payload.get("jti")
     if jti:
-        revoked = await db.get(RevokedToken, jti)
-        if revoked is not None:
-            raise credentials_exception
-
-    result = await db.execute(select(User).where(User.id == user_id))
+        query = query.where(~select(RevokedToken.jti).where(RevokedToken.jti == jti).exists())
+    result = await db.execute(query)
     user = result.scalars().first()
 
     if user is None:

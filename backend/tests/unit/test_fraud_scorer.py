@@ -64,7 +64,7 @@ def test_two_available_modules_is_low_confidence(scorer):
     assert confidence == "low"
 
 
-def test_all_modules_none_returns_neutral_low_confidence(scorer):
+def test_all_modules_none_returns_no_score(scorer):
     scores = {
         "financial": None, "cashflow": None, "governance": None,
         "earnings": None, "news": None, "narrative": None,
@@ -72,7 +72,7 @@ def test_all_modules_none_returns_neutral_low_confidence(scorer):
 
     integrity_score, confidence = scorer.compute_integrity_score(scores, period_count=0)
 
-    assert integrity_score == 50.0
+    assert integrity_score is None
     assert confidence == "low"
 
 

@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { searchCompanies } from "@/lib/api/company";
-import { useDebounce } from "@/lib/hooks/useDebounce";
-import type { CompanySearchResult } from "@/types/company";
+import { useCompanySearch } from "./useCompanySearch";
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard" },
@@ -24,17 +22,14 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<CompanySearchResult[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isSearching, setIsSearching] = useState(false);
-  const debouncedQuery = useDebounce(query, 220);
+  const { status, results, error, retry } = useCompanySearch(query, 220, isOpen);
 
   // Capture focus before opening; restore on close
   useEffect(() => {
     if (isOpen) {
       previousFocus.current = document.activeElement as HTMLElement;
       setQuery("");
-      setResults([]);
       setActiveIndex(0);
       setTimeout(() => inputRef.current?.focus(), 10);
     } else if (previousFocus.current) {
@@ -43,37 +38,12 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     }
   }, [isOpen]);
 
-  // Fetch search results
-  useEffect(() => {
-    if (!debouncedQuery.trim()) {
-      setResults([]);
-      setActiveIndex(0);
-      return;
-    }
-    let cancelled = false;
-    setIsSearching(true);
-    searchCompanies(debouncedQuery)
-      .then((r) => {
-        if (!cancelled) {
-          setResults(r);
-          setActiveIndex(0);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setResults([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsSearching(false);
-      });
-    return () => { cancelled = true; };
-  }, [debouncedQuery]);
-
   const items = query.trim()
     ? results.map((c) => ({
       key: c.ticker,
       label: c.name,
       ticker: c.ticker,
-      exchange: c.exchange,
+      exchange: c.exchange || "Exchange not listed",
       href: `/company/${encodeURIComponent(c.ticker)}`,
     }))
     : NAV_ITEMS.map((n) => ({ ...n, key: n.href, ticker: null, exchange: null }));
@@ -112,17 +82,19 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         }
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActiveIndex((i) => Math.min(i + 1, items.length - 1));
+        setActiveIndex((i) => Math.max(0, Math.min(i + 1, items.length - 1)));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setActiveIndex((i) => Math.max(i - 1, 0));
-      } else if (e.key === "Enter" && items[activeIndex]) {
-        navigate(items[activeIndex].href);
+      } else if (e.key === "Enter" && e.target === inputRef.current) {
+        e.preventDefault();
+        if (items[activeIndex]) navigate(items[activeIndex].href);
+        else if (query.trim()) navigate(`/search?q=${encodeURIComponent(query.trim())}`);
       }
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [isOpen, items, activeIndex, navigate, onClose]);
+  }, [isOpen, items, activeIndex, query, navigate, onClose]);
 
   if (!isOpen) return null;
 
@@ -148,11 +120,11 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       >
         {/* Search input */}
         <div className="flex items-center border-b border-[#E3DFD8] px-4 h-[52px] gap-3">
-          <span className="font-sans text-[13px] text-[#B0ADA7] shrink-0" aria-hidden="true">Search</span>
+          <span className="font-sans text-[13px] text-text-secondary shrink-0" aria-hidden="true">Search</span>
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
             placeholder="Company name or ticker..."
             role="combobox"
             aria-expanded={items.length > 0}
@@ -165,10 +137,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
             aria-label="Search companies or navigate"
             className="flex-1 bg-transparent font-sans text-[14px] text-[#1A1A18] placeholder:text-[#B0ADA7] outline-none"
           />
-          {isSearching && (
-            <span className="font-sans text-[11px] text-[#B0ADA7] shrink-0" aria-live="polite" aria-label="Searching">...</span>
-          )}
-          <kbd className="font-mono text-[10px] text-[#B0ADA7] border border-[#E3DFD8] rounded px-1.5 py-0.5 shrink-0" aria-label="Press Escape to close">Esc</kbd>
+          <kbd className="font-mono text-[10px] text-text-secondary border border-[#E3DFD8] rounded px-1.5 py-0.5 shrink-0" aria-label="Press Escape to close">Esc</kbd>
         </div>
 
         {/* Results / Nav items */}
@@ -181,14 +150,14 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
           >
             {query.trim() && (
               <li role="presentation" className="px-4 py-2">
-                <span className="font-sans text-[10px] font-medium uppercase tracking-[0.07em] text-[#B0ADA7]" aria-hidden="true">
+                <span className="font-sans text-[10px] font-medium uppercase tracking-[0.07em] text-text-secondary" aria-hidden="true">
                   Companies
                 </span>
               </li>
             )}
             {!query.trim() && (
               <li role="presentation" className="px-4 py-2">
-                <span className="font-sans text-[10px] font-medium uppercase tracking-[0.07em] text-[#B0ADA7]" aria-hidden="true">
+                <span className="font-sans text-[10px] font-medium uppercase tracking-[0.07em] text-text-secondary" aria-hidden="true">
                   Navigation
                 </span>
               </li>
@@ -205,10 +174,10 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                   onMouseEnter={() => setActiveIndex(i)}
                   onClick={() => navigate(item.href)}
                 >
-                  <span className="font-sans text-[14px] text-[#1A1A18] truncate pr-3">{item.label}</span>
+                  <span className="font-sans text-[14px] text-[#1A1A18] break-words min-w-0 pr-3">{item.label}</span>
                   {item.ticker && (
                     <span className="font-mono text-[12px] text-[#1C3558] shrink-0">
-                      {item.ticker}{item.exchange && <span className="text-[#7A786F]"> · {item.exchange}</span>}
+                      {item.ticker}{item.exchange && <span className="text-text-secondary"> · {item.exchange}</span>}
                     </span>
                   )}
                 </button>
@@ -217,11 +186,17 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
           </ul>
         )}
 
-        {query.trim() && !isSearching && results.length === 0 && (
-          <div className="px-4 py-6 text-center" role="status" aria-live="polite">
-            <span className="font-sans text-[13px] text-[#B0ADA7]">
-              No companies found for &ldquo;{query}&rdquo;
-            </span>
+        {status !== "idle" && status !== "success" && (
+          <div className="px-4 py-6 text-center font-sans text-[13px] text-[#5F5D55]" role="status" aria-live="polite">
+            {status === "waiting" && "Keep typing, or press Enter to search."}
+            {status === "loading" && "Searching…"}
+            {status === "empty" && <>No companies found for &ldquo;{query.trim()}&rdquo;</>}
+            {status === "error" && (
+              <>
+                {error}{" "}
+                <button type="button" onClick={retry} className="text-[#1C3558] underline">Try again</button>
+              </>
+            )}
           </div>
         )}
       </div>

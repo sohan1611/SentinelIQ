@@ -49,7 +49,7 @@ async def test_same_period_sentiment_gap_returns_neutral_score_without_contradic
             "Acme Corp", statements
         )
 
-    assert score == 50.0
+    assert score is None
     assert contradictions == []
 
 

@@ -21,16 +21,17 @@ from app.models.watchlist import WatchlistItem
 from app.models.watchlist_alert import WatchlistAlert
 
 from app.services.yahoo_finance import fetch_financials
-from app.services.news_aggregator import fetch_news_sentiment, fetch_news_text, fetch_news_statements
-from app.services.sec_edgar import fetch_all_concept_histories, fetch_management_statements
+from app.services.news_aggregator import fetch_news_items, fetch_news_sentiment, fetch_news_statements
+from app.services.sec_edgar import fetch_all_concept_histories, fetch_management_statements, filing_url, get_cik
 from app.services.pipeline_health import record_analysis_outcome
 from app.core.forensics.forensics_runner import ForensicsRunner
 from app.core.forensics.restatement_detector import detect_restatements
-from app.core.forensics.as_filed_adapter import build_as_filed_periods
-from app.core.governance.governance_scorer import GovernanceScorer
+from app.core.forensics.as_filed_adapter import annual_entries, build_as_filed_periods, like_for_like, usable_scores
+from app.core.governance.governance_scorer import GovernanceScorer, _is_grounded
 from app.core.narrative.consistency_engine import ConsistencyEngine
+from app.core.scoring.assessment import assess, iso_date
 from app.core.scoring.fraud_scorer import FraudScorer
-from app.core.ai.report_generator import ReportGenerator
+from app.core.reporting.compose import compose_report
 from app.logging_config import CorrelationLoggerAdapter
 from app.schemas.analysis import ModuleDetails, CURRENT_SCHEMA_VERSION
 
@@ -80,6 +81,15 @@ class StageContext:
     edgar_facts_checked: int = 0
     as_filed_scores: dict = field(default_factory=dict)
     as_filed_period_count: int = 0
+    as_filed_aggregate: dict | None = None
+    as_filed_note: str = "SEC filing data was not available for this company."
+    restatement_changes: list = field(default_factory=list)
+    unique_filings: int | None = None
+    filings: list = field(default_factory=list)
+    period_ends: dict = field(default_factory=dict)
+    # Per-input item_count/latest_date, and the revenue sub-score.
+    input_meta: dict = field(default_factory=dict)
+    revenue_score: float | None = None
 
 
 @dataclass
@@ -93,7 +103,9 @@ async def _stage_financials(ctx: StageContext):
     try:
         raw_financials = await fetch_financials(ctx.company.ticker)
         for f in raw_financials:
-            fd = FinancialData(company_id=ctx.company_id, **f)
+            if f.get("period_end"):
+                ctx.period_ends[f["period"]] = f["period_end"]
+            fd = FinancialData(company_id=ctx.company_id, **{k: v for k, v in f.items() if k != "period_end"})
             ctx.session.add(fd)
             ctx.financial_records.append(fd)
         await ctx.session.commit()
@@ -117,12 +129,11 @@ async def _stage_forensics(ctx: StageContext):
             ctx.scores["debt"] = None
         else:
             forensics_res = ForensicsRunner().run_forensics(ctx.financial_records)
-            revenue_score = forensics_res["revenue"].score
-            debt_score = forensics_res["debt"].score
-            ctx.scores["financial"] = (revenue_score + debt_score) / 2
-            ctx.scores["cashflow"] = forensics_res["cashflow"].score
-            ctx.scores["earnings"] = forensics_res["earnings"].score
-            ctx.scores["debt"] = debt_score
+            usable = usable_scores(forensics_res)
+            for key in ("financial", "cashflow", "earnings", "debt"):
+                ctx.scores[key] = usable.get(key)
+            revenue = forensics_res["revenue"]
+            ctx.revenue_score = revenue.score if revenue.usable else None
 
             ctx.forensics_details["revenue"] = forensics_res["revenue"].details
             ctx.forensics_details["cashflow"] = forensics_res["cashflow"].details
@@ -197,7 +208,10 @@ async def _stage_forensics(ctx: StageContext):
                 )
                 await ctx.session.execute(stmt)
 
-            for rf in detect_restatements(facts):
+            cik = await get_cik(ctx.company.ticker)
+            for rf in detect_restatements(facts, cik):
+                if rf.change:
+                    ctx.restatement_changes.append({**rf.change, "description": rf.description})
                 flag_rec = RedFlag(
                     analysis_id=ctx.analysis_id,
                     company_id=ctx.company_id,
@@ -209,23 +223,22 @@ async def _stage_forensics(ctx: StageContext):
                 ctx.session.add(flag_rec)
                 ctx.all_flags.append(flag_rec)
 
-            # As-filed forensic score (Phase 42 / C-2) -- runs the existing,
-            # unchanged forensic modules a second time against the
-            # as-originally-filed EDGAR figures instead of yfinance's
-            # restated view. Transient FinancialData objects, never
-            # session.add()'d -- this is a parallel in-memory computation,
-            # not a second set of rows to persist (same pattern already
-            # used for `facts` above). Too few periods degrades via the
-            # forensic modules' own existing "zero valid pairs -> 50.0"
-            # fallback -- no separate guard needed here.
+            # As-filed forensic score (Phase 42 / C-2) -- runs the existing
+            # forensic modules a second time against the as-originally-filed
+            # EDGAR figures. Transient FinancialData objects, never
+            # session.add()'d. A module with nothing to compare is omitted.
             as_filed_periods = build_as_filed_periods(histories)
             ctx.as_filed_period_count = len(as_filed_periods)
             as_filed_financial_data = [FinancialData(**p) for p in as_filed_periods]
-            as_filed_res = ForensicsRunner().run_forensics(as_filed_financial_data)
-            ctx.as_filed_scores["financial"] = (as_filed_res["revenue"].score + as_filed_res["debt"].score) / 2
-            ctx.as_filed_scores["cashflow"] = as_filed_res["cashflow"].score
-            ctx.as_filed_scores["earnings"] = as_filed_res["earnings"].score
-            ctx.as_filed_scores["debt"] = as_filed_res["debt"].score
+            ctx.as_filed_scores = usable_scores(ForensicsRunner().run_forensics(as_filed_financial_data))
+            ctx.as_filed_aggregate, ctx.as_filed_note = like_for_like(ctx.financial_records, as_filed_periods)
+
+            ctx.unique_filings = len({row["accession_number"] for row in fact_rows})
+            used = {e["accn"]: e for e in annual_entries(histories).values()}
+            ctx.filings = [
+                {"accession": e["accn"], "form": e["form"], "filed": e["filed"], "url": filing_url(cik, e["accn"])}
+                for e in sorted(used.values(), key=lambda e: e["filed"], reverse=True)[:10]
+            ]
 
             await ctx.session.commit()
     except Exception as e:
@@ -235,12 +248,44 @@ async def _stage_forensics(ctx: StageContext):
         ctx.edgar_facts_checked = 0
         ctx.as_filed_period_count = 0
         ctx.as_filed_scores = {}
+        ctx.as_filed_aggregate = None
+        ctx.as_filed_note = "Not computed. The SEC filing check did not complete."
+        ctx.restatement_changes, ctx.unique_filings, ctx.filings = [], None, []
+
+
+async def _add_news_source(ctx: StageContext, flag: dict, items: list[dict]) -> None:
+    """Records where the grounded quote came from and when it was first seen."""
+    quote = flag.get("source_quote")
+    item = next((i for i in items if quote and _is_grounded(quote, i["title"])), {})
+    first = (await ctx.session.execute(
+        select(func.min(AnalysisResult.run_at))
+        .select_from(RedFlag)
+        .join(AnalysisResult, RedFlag.analysis_id == AnalysisResult.id)
+        .where(
+            RedFlag.company_id == ctx.company_id,
+            RedFlag.flag_type == "governance",
+            RedFlag.description == flag["description"],
+        )
+    )).scalar()
+    flag.update(
+        publisher=item.get("publisher"),
+        url=item.get("url"),
+        published_at=item.get("period"),
+        first_observed=(first or datetime.now(timezone.utc)).date().isoformat(),
+    )
 
 
 async def _stage_governance(ctx: StageContext):
     try:
-        news_text = await fetch_news_text(ctx.company.name, ctx.company.ticker)
+        items = await fetch_news_items(ctx.company.name, ctx.company.ticker)
+        news_text = "\n".join(item["title"] for item in items)
         gov_score, gov_flags, provenance = await GovernanceScorer().analyze(ctx.company.name, news_text)
+        ctx.input_meta["governance"] = {
+            "item_count": len(items),
+            "latest_date": max((item["period"] for item in items if item.get("period")), default=None),
+        }
+        for gf in gov_flags:
+            await _add_news_source(ctx, gf, items)
         ctx.scores["governance"] = gov_score
         ctx.governance_provenance = provenance
         ctx.governance_flags = gov_flags
@@ -283,7 +328,7 @@ async def _stage_narrative(ctx: StageContext):
 
         if len(statements) < 2:
             ctx.narrative_source = "none"
-            ctx.scores["narrative"] = 50.0
+            ctx.scores["narrative"] = None
             return
 
         statements = [
@@ -320,15 +365,54 @@ async def _stage_narrative(ctx: StageContext):
     except Exception as e:
         ctx.log.error(f"Stage narrative failed: {e}", extra={"stage": "narrative"})
         await ctx.session.rollback()
-        ctx.scores["narrative"] = 50.0
+        ctx.scores["narrative"] = None
 
 
 async def _stage_news(ctx: StageContext):
     try:
-        ctx.scores["news"] = await fetch_news_sentiment(ctx.company.name, ctx.company.ticker)
+        news = await fetch_news_sentiment(ctx.company.name, ctx.company.ticker)
+        ctx.scores["news"] = news.score
+        ctx.input_meta["news"] = {"item_count": news.count, "latest_date": news.latest_date}
     except Exception as e:
         ctx.log.error(f"Stage news failed: {e}", extra={"stage": "news"})
-        ctx.scores["news"] = 50.0
+        ctx.scores["news"] = None
+
+
+def _input_records(ctx: StageContext) -> dict:
+    """What each score was computed from, for the coverage decision."""
+    def series(section: str, key: str) -> list:
+        return ctx.forensics_details.get(section, {}).get(key, [])
+
+    def latest_period_end(points: list) -> str | None:
+        return max((ctx.period_ends[p["period"]] for p in points if p["period"] in ctx.period_ends), default=None)
+
+    revenue = series("revenue", "divergences")
+    debt = series("debt", "debt_metrics")
+    meta = dict(ctx.input_meta)
+    for name, points in (
+        ("financial", max(revenue, debt, key=len)),
+        ("cashflow", series("cashflow", "accrual_ratios")),
+        ("earnings", series("earnings", "margins")),
+        ("revenue", revenue),
+        ("debt", debt),
+    ):
+        meta[name] = {"item_count": len(points), "latest_date": latest_period_end(points)}
+    statement_dates = [s["period"] for s in ctx.narrative_snapshot_data if iso_date(s.get("period"))]
+    meta["narrative"] = {
+        "item_count": len(ctx.narrative_snapshot_data),
+        "latest_date": max(statement_dates, default=None),
+    }
+
+    scores = {**ctx.scores, "revenue": ctx.revenue_score}
+    records = {}
+    for name in ("financial", "cashflow", "governance", "earnings", "news", "narrative", "revenue", "debt"):
+        score = scores.get(name)
+        records[name] = {
+            "status": "unavailable" if score is None else "measured",
+            "score": score,
+            **meta.get(name, {}),
+        }
+    return records
 
 
 async def _stage_score_persist(ctx: StageContext):
@@ -357,6 +441,8 @@ async def _stage_score_persist(ctx: StageContext):
         ctx.analysis.news_score = ctx.scores.get("news")
         ctx.analysis.module_details = ModuleDetails.model_validate({
             "schema_version": CURRENT_SCHEMA_VERSION,
+            "formula_version": 2,
+            "inputs": _input_records(ctx),
             "scores": {k: v for k, v in ctx.scores.items() if v is not None},
             "confidence": confidence,
             "revenue": ctx.forensics_details.get("revenue", {}),
@@ -379,12 +465,18 @@ async def _stage_score_persist(ctx: StageContext):
             "restatement_check": {
                 "coverage": ctx.edgar_coverage,
                 "facts_checked": ctx.edgar_facts_checked,
+                "unique_filings": ctx.unique_filings,
+                "fiscal_years": ctx.as_filed_period_count if ctx.edgar_coverage else None,
+                "filings": ctx.filings,
+                "changes": ctx.restatement_changes,
             },
             "as_filed": {
                 "coverage": ctx.edgar_coverage,
                 "period_count": ctx.as_filed_period_count,
                 "scores": ctx.as_filed_scores,
                 "delta": as_filed_delta,
+                "aggregate": ctx.as_filed_aggregate,
+                "aggregate_note": ctx.as_filed_note,
             },
         }).model_dump()
         await ctx.session.commit()
@@ -401,10 +493,9 @@ async def _stage_score_persist(ctx: StageContext):
 
 
 async def _stage_report(ctx: StageContext):
+    # GET /report composes afresh; this row keeps one report per analysis in history.
     try:
-        report_content = await ReportGenerator().generate_report(
-            ctx.company, ctx.analysis, ctx.all_flags, ctx.narrative_snapshots
-        )
+        report_content = compose_report(ctx.company, ctx.analysis, ctx.all_flags, assess(ctx.analysis))
     except Exception as e:
         ctx.log.error(f"Stage report failed: {e}", extra={"stage": "report"})
         report_content = "Report generation failed. Raw scores are available above."
@@ -419,9 +510,9 @@ async def _stage_report(ctx: StageContext):
 
 
 async def _generate_watchlist_alerts(analysis_id: UUID, company_id: UUID, log: logging.LoggerAdapter):
-    """Phase 47 (E-4): every completed analysis that crosses a risk band
-    (per FraudScorer.classify_risk) alerts every user watching this company
-    -- runs on ANY completion, user- or (the scheduler's) system-triggered.
+    """Alert every watcher when comparable assessments cross a risk band.
+
+    Runs on both user- and system-triggered completions.
     Not a STAGES entry: this is a side effect of completion, not a step in
     computing the score, so it must not appear as a pipeline "stage" in
     GET /analysis/{id}/status.
@@ -455,9 +546,15 @@ async def _generate_watchlist_alerts(analysis_id: UUID, company_id: UUID, log: l
             if previous is None or previous.integrity_score is None:
                 return
 
-            scorer = FraudScorer()
-            previous_risk = scorer.classify_risk(previous.integrity_score)
-            new_risk = scorer.classify_risk(analysis.integrity_score)
+            previous_assessment = assess(previous)
+            new_assessment = assess(analysis)
+            if previous_assessment.limited or new_assessment.limited:
+                return
+            if previous_assessment.formula_version != new_assessment.formula_version:
+                return
+
+            previous_risk = previous_assessment.risk_level
+            new_risk = new_assessment.risk_level
             if previous_risk == new_risk:
                 return  # same band -- not alert-worthy by this step's definition
 

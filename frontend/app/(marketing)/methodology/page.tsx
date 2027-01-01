@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DecisionTable } from "@/components/shared/DecisionTable"
 
 export const metadata: Metadata = {
   title: "Scoring Methodology — SentinelIQ",
@@ -59,7 +60,7 @@ export default function MethodologyPage() {
                   ].map(([module, included], i) => (
                     <tr key={i} className="border-b border-border last:border-0">
                       <td className="px-4 py-3 text-text-primary">{module}</td>
-                      <td className={`px-4 py-3 font-medium ${included === "Yes" ? "text-[#1A6B3C]" : "text-[#B0ADA7]"}`}>{included}</td>
+                      <td className={`px-4 py-3 font-medium ${included === "Yes" ? "text-[#1A6B3C]" : "text-text-secondary"}`}>{included}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -122,9 +123,24 @@ export default function MethodologyPage() {
               what was actually measured.
             </p>
             <p className="text-text-secondary">
-              A score of 50 contributes to the weighted average, including a neutral fallback.
-              Only <code className="font-mono text-[13px] bg-[#F0EDE8] px-1 rounded">null</code>/missing
-              triggers exclusion.
+              A real result of 50 counts like any other. New runs use formula 2, which never
+              fills a gap with 50. Older runs used formula 1. Each run shows its formula version,
+              what was included and the effective weights.
+            </p>
+            <div className="my-4">
+              <DecisionTable />
+            </div>
+            <p className="text-text-secondary mb-4">
+              <span className="font-medium text-text-primary">Limited Data.</span> A result is
+              limited when there is no score, when 2 or fewer of the five modules were measured, or
+              when none of Financial Quality, Cash Flow Integrity and Earnings Quality was measured.
+              It then reads Limited Data above any number and gets no risk band.
+            </p>
+            <p className="text-text-secondary">
+              <span className="font-medium text-text-primary">Rounding order.</span> Module scores
+              are kept unrounded, combined using the effective weights, then rounded once to one
+              decimal. The risk band is applied to that one-decimal score, so 80.0 is Low Risk and
+              80.1 is Strong Integrity.
             </p>
           </section>
 
@@ -136,13 +152,13 @@ export default function MethodologyPage() {
               4. CONFIDENCE TIER
             </div>
             <p className="text-text-secondary mb-4">
-              Each analysis carries a confidence tier shown on the Overview tab:
+              Each analysis carries a confidence tier shown on the Overview tab. It is worked out from measured inputs only. Substituted, unavailable and unrecorded inputs do not count. Older runs did not store news inputs, so they reach Medium at most.
             </p>
             <div className="flex flex-col gap-2">
               {[
-                ["High", "All 5 modules scored and at least 3 financial periods"],
-                ["Medium", "3–4 modules scored, or all 5 scored with fewer than 3 financial periods"],
-                ["Low", "2 or fewer modules produced real signal"],
+                ["High", "All 5 modules measured and at least 3 financial periods"],
+                ["Medium", "3–4 modules measured, or all 5 measured with fewer than 3 financial periods"],
+                ["Low", "2 or fewer modules measured"],
               ].map(([tier, desc]) => (
                 <div key={tier} className="flex items-start gap-3">
                   <span className="font-mono text-[13px] text-[#1C3558] w-16 shrink-0">{tier}</span>
@@ -162,8 +178,8 @@ export default function MethodologyPage() {
             <p className="text-text-secondary mb-6">
               Four modules apply deterministic formulas to Yahoo Finance statements for the
               headline score. Where SEC EDGAR XBRL coverage allows, the same modules compute
-              parallel as-filed scores. Financial modules with no valid input return 50
-              after they run.
+              parallel as-filed scores. In new runs, a financial module with no comparable
+              years is left out.
             </p>
 
             <div className="flex flex-col gap-6">
@@ -231,10 +247,10 @@ export default function MethodologyPage() {
                   regulatory actions) from recent news text. Every event must include a
                   verbatim <em>source quote</em> from the input text — events that fail this
                   grounding check are dropped before scoring to prevent fabricated findings.
-                  Deductions: moderate event −15, high −25, severe −35. Returns 50 with a
-                  low-confidence marker if news text is under 40 characters or if the API call
-                  fails. Returns 100 (clean, not low-confidence) if the API succeeds but finds
-                  zero events.
+                  Deductions: moderate event −15, high −25, severe −35. If news text is under 40
+                  characters or the API call fails, new runs leave the module out. It scores 100
+                  if the check succeeds and finds no events. That describes only the news
+                  checked, not the company&apos;s controls. Events are not independently verified.
                 </p>
               </div>
 
@@ -242,8 +258,8 @@ export default function MethodologyPage() {
                 <p className="font-medium text-text-primary mb-2">6b. News Sentiment</p>
                 <p className="text-text-secondary text-[13px]">
                   VADER scores up to 20 RSS headlines using a finance-specific lexicon. The average
-                  sentiment is mapped from [−1, 1] to [0, 100]. The score defaults to 50 when
-                  no usable headlines are available.
+                  sentiment is mapped from [−1, 1] to [0, 100]. With no usable headlines, new
+                  runs leave the module out.
                 </p>
               </div>
             </div>
@@ -252,6 +268,25 @@ export default function MethodologyPage() {
           <div className="w-full h-[1px] bg-border" />
 
           {/* 7 */}
+          <section>
+            <div className="font-sans text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3">
+              FILING CHANGES AND REPORTS
+            </div>
+            <p className="text-text-secondary mb-4">
+              <span className="font-medium text-text-primary">Amended filing</span> means a formal
+              SEC amendment changed a figure by at least 0.5%.{" "}
+              <span className="font-medium text-text-primary">Reported difference</span> means a later
+              filing shows a figure at least 10% different with no formal amendment on record. That
+              can be a routine reclassification.
+            </p>
+            <p className="text-text-secondary">
+              Reports are assembled by code from the saved results of the latest complete analysis.
+              AI is only used to read headlines and filing text.
+            </p>
+          </section>
+
+          <div className="w-full h-[1px] bg-border" />
+
           <section>
             <div className="font-sans text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3">
               7. WHY NARRATIVE IS EXCLUDED

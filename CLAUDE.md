@@ -990,6 +990,25 @@ Amendments are explicit and dated — never silent behavioral changes inside a f
 > **Owner actions before relaunch** (full checklist in `docs/deployment.md`): set the same random
 > `PROXY_SHARED_SECRET` on Vercel and Render, `BACKEND_URL` on Vercel, a real-contact
 > `SEC_EDGAR_USER_AGENT` on Render; verify in Safari; re-run showcase analyses.
+>
+> **Phase 70 amendment (2027-01-01):** audit fixes (`SentinelIQ_Audit_2027-01-01.pdf`). This
+> supersedes earlier text about an LLM-written report and neutral-50 fallbacks in the score.
+>
+> **The report is composed by code.** `core/reporting/compose.py` builds it from stored fields;
+> `GET /report` composes it fresh and never serves stored model text. `report_generator.py`,
+> `report_prompt.txt` and `generate_content` are gone. Two prompt files remain.
+>
+> **Formula 2 excludes substituted inputs.** A check with no usable input (no headlines, failed
+> governance check, no comparable financial periods) has no score and the weights rescale; a real
+> neutral 50 still counts. `module_details.formula_version` and `inputs` record this, and
+> `core/scoring/assessment.py` is the one place that decides coverage, "Limited Data" and the
+> verdict, for new and old rows. Stored rows are not rewritten.
+> Watchlist alerts require a risk-band change between non-limited assessments using the same formula version.
+>
+> **Recovery codes.** Migration 0011 adds `users.recovery_code_hash`. `POST /auth/recovery-code`
+> (password required) shows a single-use code once; `POST /auth/recover` sets a new password.
+> There is still no email. Also new: `GET /analysis/recent`; tier-2 filing flags are
+> `filing_difference`, never "restatement"; GET requests run in AUTOCOMMIT.
 
 ---
 
@@ -1159,9 +1178,8 @@ sentineliq/
     │   │   ├── governance/          governance_scorer.py
     │   │   ├── narrative/           consistency_engine.py
     │   │   ├── scoring/             fraud_scorer.py, risk_classifier.py
-    │   │   └── ai/                  gemini_client.py, report_generator.py,
-    │   │                            prompts/ (report_prompt.txt, governance_prompt.txt,
-    │   │                                     narrative_prompt.txt)
+    │   │   └── ai/                  gemini_client.py,
+    │   │                            prompts/ (governance_prompt.txt, narrative_prompt.txt)
     │   ├── services/                yahoo_finance.py, news_aggregator.py, cache.py
     │   ├── models/                  user.py, company.py, financial_data.py,
     │   │                            analysis_result.py, red_flag.py, report.py,
@@ -1492,7 +1510,7 @@ Stage 6: "Computing Integrity Score..."
   → Update AnalysisResult with all scores, confidence, and module_details
 
 Stage 7: "Generating report..."
-  → report_generator.generate_report(company, analysis, flags, snapshots)
+  → compose_report(company, analysis, flags, assessment)  [Phase 70: no LLM]
   → Save Report record
   → Update Company.last_analyzed
   → Set AnalysisResult.status = "complete"
@@ -1501,7 +1519,7 @@ Stage 7: "Generating report..."
 **Each stage wrapped in its own try/except, plus an outer per-stage safety net in the
 orchestrator. Pipeline never aborts on a single stage failure — every started analysis
 ends with status = "complete" (status = "failed" is retired). Governance/narrative
-Gemini failures fall back to a neutral score — never crash.**
+Gemini failures leave that check without a score (Phase 70) — never crash.**
 
 ---
 
@@ -1522,12 +1540,15 @@ GET    /auth/me                    current user profile
 PATCH  /auth/me                    update full_name  [Phase 69]
 POST   /auth/change-password       verify current, rotate token  [Phase 69]
 DELETE /auth/me                    password-confirmed self-service deletion  [Phase 69]
+POST   /auth/recovery-code         password-confirmed single-use recovery code  [Phase 70]
+POST   /auth/recover               email + code sets a new password, rate limited  [Phase 70]
 
 GET    /company/search?q=          DB ILIKE + Yahoo name search, max 10 — auth required
 GET    /company/{ticker}           company metadata, creates if new — auth required
 
 POST   /analysis/run                       check free limit, trigger background task
 GET    /analysis/usage                     monthly quota used/remaining/reset  [Phase 69]
+GET    /analysis/recent                    last 5 companies this user ran  [Phase 70]
 GET    /analysis/{id}/status               status + stage + elapsed (polled every 3s) — auth required
 GET    /analysis/company/{ticker}          latest completed result + red flags — auth required
 GET    /analysis/company/{ticker}/history  score history, oldest first, for trend chart — auth required
@@ -1634,9 +1655,8 @@ WatchlistAlert    id, user_id, company_id, analysis_id, previous_score, new_scor
 
 ## AI Prompt Files
 
-All 3 prompt templates live as .txt files:
+Both prompt templates live as .txt files:
 ```
-backend/app/core/ai/prompts/report_prompt.txt
 backend/app/core/ai/prompts/governance_prompt.txt
 backend/app/core/ai/prompts/narrative_prompt.txt
 ```

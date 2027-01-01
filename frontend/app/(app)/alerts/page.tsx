@@ -14,7 +14,7 @@ function RiskChange({ alert }: { alert: WatchlistAlert }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <Badge risk={getRiskLevel(alert.previous_score)}>{getRiskLabel(alert.previous_score)}</Badge>
-      <span className="font-sans text-[11px] text-[#B0ADA7] leading-none pl-1">&#8595;</span>
+      <span className="font-sans text-[11px] text-text-secondary leading-none pl-1">&#8595;</span>
       <Badge risk={getRiskLevel(alert.new_score)}>{getRiskLabel(alert.new_score)}</Badge>
     </div>
   )
@@ -49,12 +49,12 @@ export default function AlertsPage() {
       ) : error ? (
         <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center justify-center text-center">
           <div className="font-sans text-[14px] text-[#B03028] mb-1">Couldn&apos;t load your alerts.</div>
-          <div className="font-sans text-[12px] text-[#7A786F]">{error}</div>
+          <div className="font-sans text-[12px] text-text-secondary">{error}</div>
         </div>
       ) : alerts.length === 0 ? (
         <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center justify-center text-center">
           <div className="font-sans text-[14px] text-[#1A1A18] mb-1">No alerts yet.</div>
-          <div className="font-sans text-[13px] text-[#7A786F]">You&apos;ll see one here when a watched company&apos;s risk level changes.</div>
+          <div className="font-sans text-[13px] text-text-secondary">You&apos;ll see one here when a watched company&apos;s risk level changes.</div>
         </div>
       ) : (
         <>
@@ -72,7 +72,7 @@ export default function AlertsPage() {
                     <div className="font-sans text-[14px] font-semibold text-[#1A1A18]">{alert.company.name}</div>
                     <div className="font-mono text-[12px] text-[#1C3558]">{alert.company.ticker}</div>
                   </div>
-                  <div className="font-sans text-[12px] text-[#7A786F]">{formatRelativeTime(alert.created_at)}</div>
+                  <div className="font-sans text-[12px] text-text-secondary">{formatRelativeTime(alert.created_at)}</div>
                 </div>
                 <RiskChange alert={alert} />
               </Link>
@@ -84,11 +84,11 @@ export default function AlertsPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E3DFD8]">
-                  <th className="w-[22%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">COMPANY</th>
-                  <th className="w-[10%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">TICKER</th>
-                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">SCORE CHANGE</th>
-                  <th className="w-[28%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">RISK CHANGE</th>
-                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">WHEN</th>
+                  <th className="w-[22%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">COMPANY</th>
+                  <th className="w-[10%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">TICKER</th>
+                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">SCORE CHANGE</th>
+                  <th className="w-[28%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">RISK CHANGE</th>
+                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">WHEN</th>
                   <th className="w-[10%] py-3 px-4"></th>
                 </tr>
               </thead>
@@ -103,7 +103,7 @@ export default function AlertsPage() {
                     <td className="px-4 py-4">
                       <RiskChange alert={alert} />
                     </td>
-                    <td className="px-4 py-4 font-sans text-[12px] text-[#7A786F]">{formatRelativeTime(alert.created_at)}</td>
+                    <td className="px-4 py-4 font-sans text-[12px] text-text-secondary">{formatRelativeTime(alert.created_at)}</td>
                     <td className="px-4 py-4 text-right align-top">
                       <Link
                         href={ROUTES.company(alert.company.ticker)}

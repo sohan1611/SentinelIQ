@@ -7,7 +7,7 @@ import pytest
 from unittest.mock import patch, MagicMock
 from urllib.parse import quote
 
-from app.services.news_aggregator import _fetch_google_news, _score_headlines
+from app.services.news_aggregator import fetch_news_items, _score_headlines
 
 
 @pytest.mark.asyncio
@@ -21,7 +21,7 @@ async def test_query_includes_both_company_name_and_ticker():
         return feed
 
     with patch("app.services.news_aggregator.feedparser.parse", side_effect=fake_parse):
-        await _fetch_google_news("Apple Inc.", "ZZZTESTTICKER")
+        await fetch_news_items("Apple Inc.", "ZZZTESTTICKER")
 
     assert len(captured_urls) == 1
     expected_query = quote('"Apple Inc." OR ZZZTESTTICKER')

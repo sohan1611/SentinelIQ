@@ -6,7 +6,7 @@ import math
 class EarningsQualityModule(BaseForensicModule):
     def analyze(self, data: List[FinancialData]) -> ForensicResult:
         flags = []
-        details = {"margins": [], "net_incomes": []}
+        details = {"margins": [], "net_incomes": [], "steps": [], "variability": None, "variability_deduction": 0}
         
         sorted_data = sorted(data, key=lambda x: x.period)
         
@@ -28,10 +28,24 @@ class EarningsQualityModule(BaseForensicModule):
             
             margin_delta = curr.gross_margin - prev.gross_margin
             
-            if abs(margin_delta) > 0.08:
-                score -= 20
+            deduction = 20 if abs(margin_delta) > 0.08 else 0
+            score -= deduction
                 
             rev_growth = (curr.revenue - prev.revenue) / abs(prev.revenue) if prev.revenue != 0 else 0
+            details["steps"].append({
+                "period": curr.period,
+                "gross_margin": curr.gross_margin,
+                "margin_delta": margin_delta,
+                "net_income_growth": (
+                    (curr.net_income - prev.net_income) / abs(prev.net_income) if prev.net_income != 0 else None
+                ),
+                "revenue_growth": rev_growth,
+                "deduction": deduction,
+                "reason": (
+                    f"Gross margin moved {abs(margin_delta) * 100:.1f} points. The limit is 8 points."
+                    if deduction else "No deduction."
+                ),
+            })
             
             if margin_delta > 0.10 and rev_growth <= 0.05:
                 flags.append(RedFlagData(
@@ -59,11 +73,13 @@ class EarningsQualityModule(BaseForensicModule):
             std_dev = math.sqrt(variance)
             cv = std_dev / abs(mean_ni_growth) if mean_ni_growth != 0 else 0
             
+            details["variability"] = cv
             if cv > 1.5:
                 score -= 25
+                details["variability_deduction"] = 25
                 
         if valid_periods == 0:
-            return ForensicResult(score=50.0, flags=[], details={})
+            return ForensicResult(score=50.0, flags=[], details={}, usable=False)
             
         score = max(0.0, min(100.0, score))
         return ForensicResult(score=score, flags=flags, details=details)

@@ -8,16 +8,23 @@ import { ApiError } from "@/types/api"
 interface UseCompanyDataResult {
   company: Company | null;
   analysis: AnalysisResultWithFlags | null;
-  isLoading: boolean;
+  isCompanyLoading: boolean;
+  isAnalysisLoading: boolean;
   error: string | null;
+  analysisError: string | null;
   refetch: () => void;
 }
 
+// Each result is tagged with its ticker, so a late or previous response is never shown.
+interface Slot<T> {
+  ticker: string;
+  data: T | null;
+  error: string | null;
+}
+
 export function useCompanyData(ticker: string): UseCompanyDataResult {
-  const [company, setCompany] = useState<Company | null>(null)
-  const [analysis, setAnalysis] = useState<AnalysisResultWithFlags | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [companySlot, setCompanySlot] = useState<Slot<Company> | null>(null)
+  const [analysisSlot, setAnalysisSlot] = useState<Slot<AnalysisResultWithFlags> | null>(null)
   const [version, setVersion] = useState(0)
 
   const refetch = useCallback(() => setVersion((v) => v + 1), [])
@@ -26,41 +33,50 @@ export function useCompanyData(ticker: string): UseCompanyDataResult {
     if (!ticker) return
     let cancelled = false
 
-    setIsLoading(true)
-    setError(null)
+    // A failed refetch keeps what is already on screen.
+    const failed = <T,>(error: string) => (prev: Slot<T> | null): Slot<T> => ({
+      ticker,
+      data: prev?.ticker === ticker ? prev.data : null,
+      error,
+    })
 
-    async function load() {
-      try {
-        const companyData = await getCompany(ticker)
+    getCompany(ticker)
+      .then((data) => {
+        if (!cancelled) setCompanySlot({ ticker, data, error: null })
+      })
+      .catch((err) => {
+        if (!cancelled) setCompanySlot(failed<Company>(err instanceof ApiError ? err.message : "Failed to load company data."))
+      })
+
+    getLatestAnalysis(ticker)
+      .then((data) => {
+        if (!cancelled) setAnalysisSlot({ ticker, data, error: null })
+      })
+      .catch((err) => {
         if (cancelled) return
-        setCompany(companyData)
-
-        try {
-          const analysisData = await getLatestAnalysis(ticker)
-          if (cancelled) return
-          setAnalysis(analysisData)
-        } catch (err) {
-          if (cancelled) return
-          if (err instanceof ApiError && err.status === 404) {
-            setAnalysis(null)
-          } else {
-            throw err
-          }
+        // 404 means "not analysed"; a company that fails to load reports its own error.
+        if (err instanceof ApiError && err.status === 404) {
+          setAnalysisSlot({ ticker, data: null, error: null })
+        } else {
+          setAnalysisSlot(failed<AnalysisResultWithFlags>(err instanceof ApiError ? err.message : "Failed to load the analysis."))
         }
-      } catch (err) {
-        if (cancelled) return
-        setError(err instanceof ApiError ? err.message : "Failed to load company data.")
-      } finally {
-        if (!cancelled) setIsLoading(false)
-      }
-    }
-
-    load()
+      })
 
     return () => {
       cancelled = true
     }
   }, [ticker, version])
 
-  return { company, analysis, isLoading, error, refetch }
+  const company = companySlot?.ticker === ticker ? companySlot : null
+  const analysis = analysisSlot?.ticker === ticker ? analysisSlot : null
+
+  return {
+    company: company?.data ?? null,
+    analysis: analysis?.data ?? null,
+    isCompanyLoading: !company,
+    isAnalysisLoading: !analysis,
+    error: company?.error ?? null,
+    analysisError: analysis?.error ?? null,
+    refetch,
+  }
 }

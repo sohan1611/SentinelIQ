@@ -18,3 +18,8 @@ class User(Base):
     # multi-member orgs, no role enforcement yet -- see organization.py).
     org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False)
     role = Column(String(20), nullable=False, default="owner", server_default="owner")
+    recovery_code_hash = Column(String(255), nullable=True)
+
+    @property
+    def has_recovery_code(self) -> bool:
+        return self.recovery_code_hash is not None

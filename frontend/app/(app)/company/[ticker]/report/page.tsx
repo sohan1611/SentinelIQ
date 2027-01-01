@@ -5,47 +5,26 @@ import { use } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { RecommendationBox } from "@/components/modules/RecommendationBox";
 import { ReportSection } from "@/components/modules/ReportSection";
 import { buildForensicsCsv, downloadCsv } from "@/lib/utils/exportCsv";
 import { useAddToWatchlist } from "@/lib/hooks/useAddToWatchlist";
 import { useCompanyContext } from "@/contexts/CompanyContext";
 import { useReport } from "@/lib/hooks/useReport";
-import { formatDate } from "@/lib/utils/formatDate";
-import { formatScore } from "@/lib/utils/formatNumber";
-import { getRiskLevel, getRiskLabel } from "@/lib/utils/riskLabel";
-import { getScoreColor } from "@/lib/utils/scoreColor";
-import type { AnalysisResultWithFlags } from "@/types/analysis";
-
-function buildRecommendation(analysis: AnalysisResultWithFlags): { variant: "standard" | "action-required"; body: string } {
-  const riskLevel = getRiskLevel(analysis.integrity_score ?? 0);
-  const flagCount = analysis.red_flags.length;
-  const confidence = analysis.module_details?.confidence;
-  const isActionRequired = riskLevel === "severe" || riskLevel === "high";
-
-  let body: string;
-  if (isActionRequired) {
-    body = `This analysis identified ${flagCount} red flag${flagCount === 1 ? "" : "s"} consistent with known precursors to financial misstatement or governance failure. Independent due diligence and review of primary source filings is strongly advised before any investment or credit decision.`;
-  } else if (flagCount > 0) {
-    body = `This analysis identified ${flagCount} red flag${flagCount === 1 ? "" : "s"}. The overall integrity profile remains within an acceptable range, but continued monitoring of these items is recommended.`;
-  } else {
-    body = "No red flags were identified in this analysis. The overall integrity profile is consistent with sound financial reporting and governance practices.";
-  }
-
-  if (confidence === "low") {
-    body += " Confidence in this score is low due to limited available data — treat conclusions as preliminary.";
-  }
-
-  return { variant: isActionRequired ? "action-required" : "standard", body };
-}
+import { formatTimestamp } from "@/lib/utils/formatDate";
+import { formatIntegrityScore } from "@/lib/utils/formatNumber";
+import { RISK_COLORS } from "@/lib/constants/riskThresholds";
+import { getAssessment, coverageText } from "@/lib/utils/assessment";
+import { ScoreArithmetic } from "@/components/modules/ModuleBreakdown";
+import { ComponentWarnings, SavedResultNotice } from "@/components/modules/VerdictSummary";
 
 export default function ReportPage({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = use(params);
-  const { company, analysis, isLoading: companyLoading, error } = useCompanyContext();
-  const { report, isLoading: reportLoading } = useReport(ticker, !!analysis);
+  const { company, analysis, isLoading: analysisPending, error, runVersion, hasQuota } = useCompanyContext();
+  // Requested straight away, alongside the analysis.
+  const { report, isLoading: reportLoading, error: reportError } = useReport(ticker, runVersion);
   const { isAdding, add: handleAddToWatchlist } = useAddToWatchlist(ticker);
 
-  const isLoading = companyLoading || (!!analysis && reportLoading);
+  const isLoading = analysisPending || (!!analysis && reportLoading);
 
   if (isLoading) {
     return (
@@ -84,7 +63,7 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
       <div className="w-full flex justify-center mt-8 pb-16">
         <div className="w-full max-w-[760px] bg-surface border border-border rounded-card p-10 flex flex-col items-center text-center">
           <div className="font-sans text-2xs font-medium uppercase tracking-[0.08em] text-text-secondary mb-3">
-            AI FORENSIC REPORT
+            FORENSIC REPORT
           </div>
           <h2 className="font-sans text-lg font-semibold text-text-primary mb-2">
             {company?.name ?? ticker} hasn&apos;t been analyzed yet
@@ -100,13 +79,12 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
     );
   }
 
-  const riskLevel = getRiskLevel(analysis.integrity_score ?? 0);
-  const riskLabel = getRiskLabel(analysis.integrity_score ?? 0);
-  const recommendation = buildRecommendation(analysis);
+  const assessment = getAssessment(analysis);
+  const score = analysis.integrity_score;
 
   const handleExportCsv = () => {
     const generatedAt = report?.generated_at ?? analysis.run_at;
-    downloadCsv(`${ticker}-forensics.csv`, buildForensicsCsv(ticker, generatedAt, analysis.module_details));
+    downloadCsv(`${ticker}-forensics.csv`, buildForensicsCsv(ticker, generatedAt, analysis.module_details, analysis));
   };
 
   return (
@@ -116,7 +94,7 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
         {/* PAGE HEADER */}
         <div className="mb-8">
           <div className="font-sans text-2xs font-medium uppercase tracking-[0.08em] text-text-secondary mb-3">
-            AI FORENSIC REPORT
+            FORENSIC REPORT
           </div>
           <h1 className="font-sans text-[24px] font-semibold text-text-primary mb-2">
             {company?.name ?? ticker}
@@ -126,7 +104,7 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
             <span className="font-mono text-[12px] text-text-secondary">{ticker}</span>
             <span className="text-border">·</span>
             <span className="font-sans text-[12px] text-text-secondary">
-              Generated {formatDate(report?.generated_at ?? analysis.run_at)}
+              Run {formatTimestamp(analysis.run_at)}
             </span>
             <span className="text-border">·</span>
             <span className="font-mono text-[12px] text-text-secondary">
@@ -134,11 +112,38 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[13px] font-medium" style={{ color: getScoreColor(analysis.integrity_score ?? 0) }}>
-              {formatScore(analysis.integrity_score)} / 100
-            </span>
-            <Badge risk={riskLevel}>{riskLabel}</Badge>
+          {assessment.limited && (
+            <div className="font-sans text-[15px] font-semibold uppercase tracking-[0.07em] text-text-secondary mb-1">
+              Limited Data
+            </div>
+          )}
+          <div className="flex items-center gap-2 mb-2">
+            {score === null ? (
+              <span className="font-sans text-[13px] text-text-secondary">No score</span>
+            ) : (
+              <span
+                className="font-mono text-[13px] font-medium text-text-secondary"
+                style={{ color: !assessment.limited && assessment.risk_level ? RISK_COLORS[assessment.risk_level] : undefined }}
+              >
+                {formatIntegrityScore(score)} / 100
+              </span>
+            )}
+            {!assessment.limited && assessment.risk_level && (
+              <Badge risk={assessment.risk_level}>{assessment.verdict}</Badge>
+            )}
+          </div>
+          <p className="font-sans text-[12px] text-text-secondary mb-3">
+            {coverageText(assessment)} {assessment.limited && assessment.reason}
+          </p>
+          <div className="flex flex-col gap-3">
+            <ComponentWarnings assessment={assessment} />
+            <SavedResultNotice
+              assessment={assessment}
+              runAt={analysis.run_at}
+              financialDataStatus={analysis.module_details?.financial_data_status}
+              showRerunCost={hasQuota}
+            />
+            <ScoreArithmetic assessment={assessment} score={score} />
           </div>
         </div>
 
@@ -149,24 +154,19 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
           <ReportSection content={report.content} />
         ) : (
           <div className="bg-surface border border-border rounded-card p-6 flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full bg-risk-strong shrink-0" />
+            <div className="w-2 h-2 rounded-full bg-text-secondary shrink-0" />
             <span className="font-sans text-[13px] text-text-primary">
-              Report content is not yet available for this analysis.
+              {reportError ?? "Report content is not yet available for this analysis."}
             </span>
           </div>
         )}
 
         <div className="w-full h-px bg-border my-10" />
 
-        {/* RECOMMENDATION BOX */}
-        <div className="mb-10">
-          <RecommendationBox variant={recommendation.variant} body={recommendation.body} />
-        </div>
-
         {/* DISCLAIMER */}
         <div className="mb-12">
-          <p className="font-sans text-[11px] text-text-muted italic text-center leading-relaxed">
-            This report is generated from publicly available information using AI-assisted forensic analysis. It does not constitute financial advice, legal opinion, or a finding of fraud. All conclusions are probabilistic and subject to the limitations of available data.
+          <p className="font-sans text-[11px] text-text-secondary italic text-center leading-relaxed">
+            This report is assembled by code from saved results based on public information. AI is used only to read headlines and filing text. It does not constitute financial advice, legal opinion, or a finding of fraud. All conclusions are probabilistic and subject to the limitations of available data.
           </p>
         </div>
 
@@ -179,8 +179,8 @@ export default function ReportPage({ params }: { params: Promise<{ ticker: strin
           >
             {isAdding ? "Adding..." : "Add to Watchlist"}
           </button>
-          <Button variant="secondary" onClick={handleExportCsv}>Export Data (CSV)</Button>
-          <Button variant="secondary" onClick={() => window.print()}>Export PDF</Button>
+          <Button variant="secondary" onClick={handleExportCsv}>Download CSV</Button>
+          <Button variant="secondary" onClick={() => window.print()}>Print or save as PDF</Button>
         </div>
 
       </div>

@@ -18,13 +18,12 @@ from app.models.analysis_result import AnalysisResult
 from app.models.user import User
 
 
-def _execute_result(value, *, first=False):
+def _database(*rows):
     result = MagicMock()
-    if first:
-        result.scalars.return_value.first.return_value = value
-    else:
-        result.scalars.return_value.all.return_value = value
-    return result
+    result.all.return_value = list(rows)
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+    return db
 
 
 @pytest.fixture
@@ -46,50 +45,33 @@ async def test_history_returns_chronological_order(company, current_user):
         AnalysisResult(id=uuid.uuid4(), company_id=company.id, run_at=now - timedelta(days=30),
                         status="complete", integrity_score=70.0),
     ]
-
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(company, first=True),
-        _execute_result(rows),
-    ])
+    db = _database(*[(company.id, row) for row in rows])
 
     result = await get_analysis_history("ACME", db=db, current_user=current_user)
 
     assert [r.integrity_score for r in result] == [70.0, 80.0]
+    # No module scores recorded: the coverage decision travels with each point.
+    assert [(r.limited, r.verdict) for r in result] == [(True, "Limited Data")] * 2
+    assert db.execute.await_count == 1
 
 
 async def test_history_lowercase_ticker_is_normalized(company, current_user):
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(company, first=True),
-        _execute_result([]),
-    ])
+    db = _database((company.id, None))
 
     await get_analysis_history("acme", db=db, current_user=current_user)
 
-    # First call is the company lookup -- assert it queried the uppercased ticker.
-    company_query = str(db.execute.await_args_list[0].args[0])
-    assert "companies.ticker" in company_query
+    assert "ACME" in db.execute.await_args.args[0].compile().params.values()
 
 
 async def test_history_404_when_company_missing(current_user):
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=_execute_result(None, first=True))
-
     with pytest.raises(HTTPException) as exc_info:
-        await get_analysis_history("ZZZZ", db=db, current_user=current_user)
+        await get_analysis_history("ZZZZ", db=_database(), current_user=current_user)
 
     assert exc_info.value.status_code == 404
 
 
 async def test_history_empty_list_when_no_completed_analyses(company, current_user):
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(company, first=True),
-        _execute_result([]),
-    ])
-
-    result = await get_analysis_history("ACME", db=db, current_user=current_user)
+    result = await get_analysis_history("ACME", db=_database((company.id, None)), current_user=current_user)
 
     assert result == []
 

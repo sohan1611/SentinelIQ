@@ -1,66 +1,102 @@
 "use client";
 
-import React, { startTransition, useEffect, useState } from "react";
+import React, { Suspense, startTransition, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ActivitySummary, DeletionSummary } from "@/components/shared/DataSummary";
+import { RecoveryCodeCard } from "@/components/shared/RecoveryCodeCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
 import { getAuditLog } from "@/lib/api/auditLog";
 import { changePassword, deleteAccount, updateProfile } from "@/lib/api/auth";
+import { ROUTES } from "@/lib/constants/routes";
 import { useAnalysisUsage } from "@/lib/hooks/useAnalysisUsage";
 import { formatRelativeTime } from "@/lib/utils/formatDate";
 import { validatePasswordChange } from "@/lib/utils/validatePasswordChange";
 import { ApiError } from "@/types/api";
 import type { AuditLogEntry } from "@/types/auditLog";
 
-type Tab = "account" | "activity" | "notifications" | "plan" | "api";
+const TABS = [
+  { id: "account", label: "Account" },
+  { id: "activity", label: "Activity" },
+  { id: "notifications", label: "Notifications" },
+  { id: "plan", label: "Plan" },
+  { id: "api", label: "API Access" },
+] as const;
+
+type Tab = (typeof TABS)[number]["id"];
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<Tab>("account");
+  return (
+    <Suspense fallback={<Skeleton className="w-full max-w-[800px] h-[200px]" />}>
+      <Settings />
+    </Suspense>
+  );
+}
+
+function Settings() {
+  const router = useRouter();
+  const requested = useSearchParams().get("tab");
+  const activeTab: Tab = TABS.find((t) => t.id === requested)?.id ?? "account";
+
+  const select = (id: Tab) => router.replace(`/settings?tab=${id}`, { scroll: false });
+
+  const handleKeyDown = (event: React.KeyboardEvent, index: number) => {
+    const next =
+      event.key === "ArrowRight" ? (index + 1) % TABS.length
+      : event.key === "ArrowLeft" ? (index - 1 + TABS.length) % TABS.length
+      : event.key === "Home" ? 0
+      : event.key === "End" ? TABS.length - 1
+      : null;
+    if (next === null) return;
+    event.preventDefault();
+    select(TABS[next].id);
+    document.getElementById(`tab-${TABS[next].id}`)?.focus();
+  };
 
   return (
     <div className="w-full max-w-[800px]">
       <h1 className="font-sans text-[22px] font-semibold text-[#1A1A18] mb-6">Settings</h1>
 
-      <div className="flex items-center overflow-x-auto whitespace-nowrap border-b border-[#E3DFD8] mb-8">
-        {(["account", "activity", "notifications", "plan", "api"] as Tab[]).map((tab) => {
-          const labels: Record<Tab, string> = {
-            account: "Account",
-            activity: "Activity",
-            notifications: "Notifications",
-            plan: "Plan",
-            api: "API Access",
-          };
-          const isActive = activeTab === tab;
+      <div role="tablist" aria-label="Settings sections" className="flex flex-wrap items-center border-b border-[#E3DFD8] mb-8">
+        {TABS.map((tab, index) => {
+          const isActive = activeTab === tab.id;
           return (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-3 font-sans text-[14px] transition-colors ${
+              key={tab.id}
+              id={`tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls="settings-panel"
+              tabIndex={isActive ? 0 : -1}
+              onClick={() => select(tab.id)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+              className={`min-h-[44px] px-4 py-3 font-sans text-[14px] transition-colors ${
                 isActive
                   ? "font-semibold text-[#1A1A18] border-b-2 border-[#1C3558]"
-                  : "text-[#7A786F] border-b-2 border-transparent hover:text-[#1A1A18]"
+                  : "text-[#5F5D55] border-b-2 border-transparent hover:text-[#1A1A18]"
               }`}
             >
-              {labels[tab]}
+              {tab.label}
             </button>
           );
         })}
       </div>
 
-      <div className="flex flex-col gap-8">
+      <div id="settings-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="flex flex-col gap-8">
         {activeTab === "account" && <AccountTab />}
         {activeTab === "activity" && <ActivityTab />}
         {activeTab === "notifications" && <NotificationsTab />}
         {activeTab === "plan" && <PlanTab />}
         {activeTab === "api" && (
           <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6">
-            <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F] mb-4">API ACCESS</h2>
-            <p className="font-sans text-[14px] text-[#7A786F]">API access isn&apos;t available yet.</p>
+            <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary mb-4">API ACCESS</h2>
+            <p className="font-sans text-[14px] text-text-secondary">API access isn&apos;t available yet.</p>
           </div>
         )}
       </div>
@@ -73,8 +109,24 @@ function AccountTab() {
     <>
       <ProfileForm />
       <PasswordForm />
+      <RecoveryCodeCard />
+      <SignOutSection />
       <DeleteAccountSection />
     </>
+  );
+}
+
+function SignOutSection() {
+  const router = useRouter();
+  const { logout } = useAuth();
+
+  return (
+    <section className="bg-surface border border-border rounded-card p-6 flex flex-wrap items-center justify-between gap-4">
+      <p className="font-sans text-[13px] text-text-secondary">Sign out of SentinelIQ on this device. Your account is not changed.</p>
+      <Button type="button" variant="secondary" onClick={() => { logout(); router.push(ROUTES.login); }}>
+        Sign Out
+      </Button>
+    </section>
   );
 }
 
@@ -263,7 +315,7 @@ function DeleteAccountSection() {
           <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary mb-2">DANGER ZONE</h2>
           <div className="font-sans text-[14px] font-semibold text-risk-high mb-1">Delete Account</div>
           <p className="font-sans text-[13px] text-text-secondary leading-[1.6]">
-            Permanently delete your account and all associated data. This action cannot be reversed.
+            Permanently delete your account. Shared company results are kept. This cannot be undone.
           </p>
         </div>
         <Button type="button" variant="destructive" className="self-start md:self-auto whitespace-nowrap" onClick={() => setIsOpen(true)}>
@@ -283,6 +335,9 @@ function DeleteAccountSection() {
         }
       >
         <form id="delete-account-form" onSubmit={handleDelete} className="flex flex-col gap-4">
+          <div className="font-sans text-[13px] text-text-secondary">
+            <DeletionSummary />
+          </div>
           <p className="font-sans text-[13px] text-text-secondary">
             Enter your password and type <strong>DELETE</strong> to permanently delete your account.
           </p>
@@ -314,6 +369,9 @@ const ACTION_LABELS: Record<string, string> = {
   register: "Account created",
   login: "Signed in",
   logout: "Signed out",
+  password_change: "Password changed",
+  recovery_code_created: "Recovery code created",
+  password_recovery: "Password reset with recovery code",
   analysis_run: "Ran analysis",
   watchlist_add: "Added to watchlist",
   watchlist_remove: "Removed from watchlist",
@@ -340,8 +398,10 @@ function ActivityTab() {
   return (
     <section className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] overflow-hidden">
       <div className="p-6 pb-4">
-        <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F] mb-2">ACCOUNT ACTIVITY</h2>
-        <p className="font-sans text-[12px] text-[#B0ADA7]">Security-relevant actions on your account, most recent first.</p>
+        <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary mb-2">ACCOUNT ACTIVITY</h2>
+        <div className="font-sans text-[12px] text-[#5F5D55]">
+          <ActivitySummary />
+        </div>
       </div>
 
       {error ? (
@@ -360,7 +420,7 @@ function ActivityTab() {
         </div>
       ) : entries.length === 0 ? (
         <div className="px-6 pb-6">
-          <p className="font-sans text-[13px] text-[#7A786F]">No activity recorded yet.</p>
+          <p className="font-sans text-[13px] text-text-secondary">No activity recorded yet.</p>
         </div>
       ) : (
         <div className="flex flex-col divide-y divide-[#E3DFD8]">
@@ -369,9 +429,9 @@ function ActivityTab() {
               <div className="font-sans text-[14px] text-[#1A1A18]">{describeAction(entry)}</div>
               <div className="flex items-center gap-4 shrink-0">
                 {entry.ip_address && (
-                  <span className="font-mono text-[12px] text-[#B0ADA7]">{entry.ip_address}</span>
+                  <span className="font-mono text-[12px] text-text-secondary">{entry.ip_address}</span>
                 )}
-                <span className="font-sans text-[12px] text-[#7A786F]">{formatRelativeTime(entry.created_at)}</span>
+                <span className="font-sans text-[12px] text-text-secondary">{formatRelativeTime(entry.created_at)}</span>
               </div>
             </div>
           ))}
@@ -405,7 +465,7 @@ function PlanTab() {
   return (
     <>
       <section className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6">
-        <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F] mb-4">CURRENT PLAN</h2>
+        <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary mb-4">CURRENT PLAN</h2>
         <div className="font-sans text-[20px] font-semibold text-[#1A1A18] mb-1">{tierLabel}</div>
         <div className="mb-6 space-y-2 font-sans text-[13px] text-text-secondary">
           {isLoading ? (
@@ -424,34 +484,39 @@ function PlanTab() {
               {usage.limit === null && " · Unlimited analyses"}
             </p>
           )}
-          <p>Watchlist: up to <span className="font-mono">10</span> companies</p>
+          <p className="text-text-primary">Free includes:</p>
+          <ul className="list-disc pl-5">
+            <li><span className="font-mono">5</span> analyses a month</li>
+            <li>A watchlist of up to <span className="font-mono">10</span> companies</li>
+            <li>Print or save as PDF from your browser</li>
+            <li>CSV download</li>
+          </ul>
           <p className="text-text-muted">Re-runs within <span className="font-mono">6</span> hours reuse the last result and don&apos;t count.</p>
         </div>
 
         <div className="flex flex-col items-start gap-2">
           <Button variant="primary" disabled>Upgrade to Pro</Button>
-          <span className="font-sans text-[12px] text-[#7A786F]">Unlimited analyses, full report export, API access. Coming soon.</span>
+          <span className="font-sans text-[12px] text-text-secondary">Unlimited analyses and API access. Coming soon.</span>
         </div>
       </section>
 
       <section className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F] mb-4">PRO PLAN</h2>
+          <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary mb-4">PRO PLAN</h2>
           <div className="flex items-baseline gap-2 mb-4">
             <span className="font-mono text-[24px] font-bold text-[#1A1A18]">$19</span>
-            <span className="font-sans text-[14px] text-[#7A786F]">/month</span>
+            <span className="font-sans text-[14px] text-text-secondary">/month</span>
           </div>
           <ul className="flex flex-col gap-2 font-sans text-[14px] text-[#1A1A18]">
-            <li className="flex"><span className="text-[#B0ADA7] mr-2">—</span>Unlimited company analyses</li>
-            <li className="flex"><span className="text-[#B0ADA7] mr-2">—</span>Full PDF report export</li>
-            <li className="flex"><span className="text-[#B0ADA7] mr-2">—</span>API access</li>
-            <li className="flex"><span className="text-[#B0ADA7] mr-2">—</span>Priority analysis queue</li>
-            <li className="flex"><span className="text-[#B0ADA7] mr-2">—</span><span>Historical comparison (<span className="font-mono">12</span> months)</span></li>
+            <li className="flex"><span className="text-text-secondary mr-2">—</span>Unlimited company analyses</li>
+            <li className="flex"><span className="text-text-secondary mr-2">—</span>API access</li>
+            <li className="flex"><span className="text-text-secondary mr-2">—</span>Priority analysis queue</li>
+            <li className="flex"><span className="text-text-secondary mr-2">—</span><span>Historical comparison (<span className="font-mono">12</span> months)</span></li>
           </ul>
         </div>
         <div className="self-start md:self-end flex flex-col items-end gap-1">
           <Button variant="primary" disabled>Upgrade to Pro</Button>
-          <span className="font-sans text-[11px] text-[#B0ADA7] italic">Coming soon.</span>
+          <span className="font-sans text-[11px] text-text-secondary italic">Coming soon.</span>
         </div>
       </section>
     </>

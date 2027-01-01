@@ -17,11 +17,11 @@ export default function LandingPage() {
         </h1>
         
         <p className="font-sans text-[15px] md:text-[18px] text-text-secondary leading-[1.65] max-w-[560px] mb-10 md:mb-12">
-          SentinelIQ screens public companies for accounting red flags. It reads financial statements, SEC filings and news coverage, scores what it finds from <span className="font-mono">0</span> to <span className="font-mono">100</span>, and explains every flag in plain language.
+          SentinelIQ screens public companies for accounting red flags. It reads financial statements, SEC filings and news coverage, scores what it finds from <span className="font-mono">0</span> to <span className="font-mono">100</span>, and explains every flag in plain language. Reports are assembled by code from saved results. AI only reads headlines and filing text.
         </p>
 
         <div className="w-full max-w-[640px] mb-4">
-          <SearchBar variant="hero" />
+          <SearchBar variant="hero" label="Search companies by name or ticker" />
         </div>
         
         <div className="font-sans text-[11px] md:text-[12px] text-text-muted">
@@ -65,7 +65,7 @@ export default function LandingPage() {
               A CFO resignation is not a routine personnel change.
             </h3>
             <p className="font-sans text-[14px] text-text-secondary leading-[1.7]">
-              SentinelIQ scans recent news coverage for executive departures, auditor changes, investigations and lawsuits — and only reports an event when it can quote the source.
+              SentinelIQ scans recent news coverage for executive departures, auditor changes, investigations and lawsuits — and only reports an event when it can quote the source. News events are not independently verified.
             </p>
           </div>
 
@@ -82,7 +82,8 @@ export default function LandingPage() {
             Five independent analyses. One Corporate Integrity Score.
           </h2>
           <p className="font-sans text-[14px] md:text-[15px] text-text-secondary text-center max-w-[560px] leading-[1.7] mb-12 md:mb-16">
-            Every investigation runs five scored checks — revenue quality, cash flow integrity, earnings quality, governance events and news sentiment — and combines them into one score from <span className="font-mono">0</span> to <span className="font-mono">100</span>. A check with no usable data is left out rather than guessed, and a confidence label tells you how complete the picture is.
+            Every investigation runs five scored checks — revenue quality, cash flow integrity, earnings quality, governance events and news sentiment — and combines them into one score from <span className="font-mono">0</span> to <span className="font-mono">100</span>. In new runs, a check with no usable data is left out and the other weights are rescaled. Older runs could count a neutral 50. With too little measured evidence the result reads Limited Data, and a confidence label counts only measured inputs.{" "}
+            <Link href="/methodology" className="text-navy underline">See the decision table</Link>
           </p>
 
           <div className="w-full max-w-[800px]">
@@ -163,6 +164,9 @@ export default function LandingPage() {
               <div className="mb-4">
                 <Badge risk="low">LOW RISK</Badge>
               </div>
+              <p className="mb-4 rounded-[6px] border border-[#C47A14] bg-[#FDF2DC] px-3 py-2 font-sans text-[12px] font-medium text-text-primary">
+                Component warning: the 78 average hides a severe weakness. Revenue Quality is <span className="font-mono">5/100</span>.
+              </p>
               <p className="font-sans text-[11px] md:text-[12px] text-text-secondary leading-[1.6]">
                 Revenue Quality scored <span className="font-mono">5/100</span> — revenue grew far faster than operating cash flow. The overall score still landed in Low Risk: Enron&apos;s off-balance-sheet debt never appeared on its reported balance sheet, so the debt and cash-flow checks read clean.
               </p>
@@ -180,6 +184,9 @@ export default function LandingPage() {
               <div className="mb-4">
                 <Badge risk="moderate">MODERATE RISK</Badge>
               </div>
+              <p className="mb-4 rounded-[6px] border border-[#C47A14] bg-[#FDF2DC] px-3 py-2 font-sans text-[12px] font-medium text-text-primary">
+                Component warning: the 60 average hides severe weaknesses. Revenue Quality is <span className="font-mono">10/100</span> and debt stress is <span className="font-mono">30/100</span>.
+              </p>
               <p className="font-sans text-[11px] md:text-[12px] text-text-secondary leading-[1.6]">
                 Revenue Quality scored <span className="font-mono">10/100</span> and debt stress <span className="font-mono">30/100</span>. The cash-flow and earnings checks read clean — the fraud lived in fictitious cash and receivables, which no current module examines directly.
               </p>
@@ -203,7 +210,7 @@ export default function LandingPage() {
             Search by ticker or company name — for example <span className="font-mono">AAPL</span>, Coca-Cola or Microsoft. Create a free account to run your first analysis.
           </p>
           <div className="w-full max-w-[640px]">
-            <SearchBar variant="hero" />
+            <SearchBar variant="hero" label="Start a company investigation by name or ticker" />
           </div>
         </div>
       </section>

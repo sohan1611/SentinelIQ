@@ -60,11 +60,14 @@ async def search_tickers(query: str, limit: int = 8) -> list[dict]:
             if not ticker or not name or ticker in seen:
                 continue
             seen.add(ticker)
-            results.append({
+            result = {
                 "ticker": ticker,
                 "name": name,
                 "exchange": normalize_exchange(quote.get("exchange") or quote.get("exchDisp")),
-            })
+            }
+            if quote.get("sector"):
+                result["sector"] = quote["sector"]
+            results.append(result)
             if len(results) == limit:
                 break
 
@@ -96,7 +99,7 @@ async def fetch_company_info(ticker: str) -> dict:
                 headers={"Retry-After": "120"},
             )
         return {
-            "longName": info.get("longName"),
+            "longName": info.get("longName") or info.get("shortName"),
             "sector": info.get("sector"),
             "exchange": info.get("exchange"),
             "marketCap": info.get("marketCap")
@@ -190,6 +193,7 @@ async def fetch_financials(ticker: str) -> list[dict]:
 
                 results.append({
                     "period": period_str,
+                    "period_end": p.date().isoformat(),
                     "period_type": "annual",
                     "revenue": rev,
                     "net_income": net_inc,

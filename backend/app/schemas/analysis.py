@@ -1,12 +1,14 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError, computed_field, field_validator
 from uuid import UUID
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
+
+from app.core.scoring.assessment import Assessment, assess
 
 # Incremented whenever ModuleDetails adds a new required field or changes
 # the shape of an existing sub-model. Readers treat schema_version == 0 as
 # "legacy" (pre-Phase-15 row — all optional fields will have their defaults).
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 
 class AnalysisUsageResponse(BaseModel):
@@ -17,6 +19,35 @@ class AnalysisUsageResponse(BaseModel):
     tier: str
 
 
+class FilingValue(BaseModel):
+    value: float
+    form: str
+    filed: str
+    url: Optional[str] = None
+
+
+class FilingChange(BaseModel):
+    metric: str
+    period_end: str
+    currency: Literal["USD"] = "USD"
+    estimated: bool = False
+    note: Optional[str] = None
+    change_pct: Optional[float] = None
+    original: FilingValue
+    later: FilingValue
+    formal_amendment: bool
+
+
+class NewsSource(BaseModel):
+    quote: str
+    publisher: Optional[str] = None
+    url: Optional[str] = None
+    published_at: Optional[str] = None
+    event_date: Optional[str] = None
+    first_observed: str
+    ai_summary: Optional[str] = None
+
+
 class RedFlagResponse(BaseModel):
     id: UUID
     flag_type: str
@@ -24,6 +55,10 @@ class RedFlagResponse(BaseModel):
     description: str
     period: Optional[str] = None
     event_date: Optional[datetime] = None
+    label: str = ""
+    verification: Literal["filing", "computed", "unverified"] = "computed"
+    filing_change: Optional[FilingChange] = None
+    news_source: Optional[NewsSource] = None
 
     class Config:
         from_attributes = True
@@ -84,6 +119,10 @@ class NetIncomePoint(BaseModel):
 class EarningsModuleDetails(BaseModel):
     margins: List[MarginPoint] = []
     net_incomes: List[NetIncomePoint] = []
+    # One entry per compared year; with variability_deduction they sum to 100 - score.
+    steps: List[Dict[str, Any]] = []
+    variability: Optional[float] = None
+    variability_deduction: float = 0
 
 
 class DebtMetricPoint(BaseModel):
@@ -125,6 +164,11 @@ class RestatementCheckDetails(BaseModel):
     silently read as a clean check when coverage itself is the unknown."""
     coverage: bool = False
     facts_checked: int = 0
+    # None = not recorded (older runs).
+    unique_filings: Optional[int] = None
+    fiscal_years: Optional[int] = None
+    filings: List[Dict[str, Any]] = []
+    changes: List[Dict[str, Any]] = []
 
 
 class AsFiledModuleDetails(BaseModel):
@@ -140,6 +184,15 @@ class AsFiledModuleDetails(BaseModel):
     period_count: int = 0
     scores: Dict[str, float] = {}
     delta: Dict[str, float] = {}
+    aggregate: Optional[Dict[str, Any]] = None
+    aggregate_note: str = "Not recorded for this run."
+
+
+class InputRecord(BaseModel):
+    status: str
+    item_count: Optional[int] = None
+    latest_date: Optional[str] = None
+    score: Optional[float] = None
 
 
 # ---------------------------------------------------------------------------
@@ -148,6 +201,9 @@ class AsFiledModuleDetails(BaseModel):
 
 class ModuleDetails(BaseModel):
     schema_version: int = 0
+    # 1 = neutral 50s could be scored; 2 = unusable inputs are excluded.
+    formula_version: int = 1
+    inputs: Dict[str, InputRecord] = {}
     scores: Dict[str, float] = {}
     confidence: Optional[str] = None
     revenue: RevenueModuleDetails = RevenueModuleDetails()
@@ -182,6 +238,25 @@ class AnalysisResultResponse(BaseModel):
     class Config:
         from_attributes = True
 
+    @field_validator("module_details", mode="before")
+    @classmethod
+    def tolerate_malformed_details(cls, value):
+        # A bad section in an old row must not turn the whole result into a 500.
+        if not isinstance(value, dict):
+            return value if isinstance(value, ModuleDetails) else None
+        value = dict(value)
+        while True:
+            try:
+                return ModuleDetails.model_validate(value)
+            except ValidationError as exc:
+                for error in exc.errors():
+                    value.pop(error["loc"][0], None)
+
+    @computed_field
+    @property
+    def assessment(self) -> Assessment:
+        return assess(self)
+
 
 class AnalysisHistoryItem(BaseModel):
     id: UUID
@@ -193,9 +268,20 @@ class AnalysisHistoryItem(BaseModel):
     earnings_score: Optional[float] = None
     narrative_score: Optional[float] = None
     news_score: Optional[float] = None
+    limited: bool = False
+    verdict: str = ""
 
     class Config:
         from_attributes = True
+
+
+class RecentAnalysisItem(BaseModel):
+    ticker: str
+    name: str
+    run_at: datetime
+    integrity_score: Optional[float] = None
+    verdict: str
+    limited: bool
 
 
 class AnalysisStatusResponse(BaseModel):

@@ -1,6 +1,6 @@
 import type { EvidenceRow, Severity } from "@/components/modules/RedFlagItem";
 import type { ModuleDetails, RedFlag } from "@/types/analysis";
-import { formatDate } from "./formatDate";
+import { formatDate, formatDay, parseAsUtc } from "./formatDate";
 import { formatCompactNumber, formatPercent } from "./formatNumber";
 
 export function normalizeSeverity(severity: string): Severity {
@@ -12,6 +12,50 @@ export function normalizeSeverity(severity: string): Severity {
 export function flagDate(flag: RedFlag): string {
   if (flag.event_date) return formatDate(flag.event_date);
   return flag.period ?? "—";
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  filing_difference: "Reported difference",
+  restatement: "Amended filing",
+  governance: "Governance news",
+  revenue: "Revenue",
+  cash_flow: "Cash flow",
+  debt: "Debt",
+  earnings: "Earnings",
+};
+
+/** Neutral label. Older rows without one never get a stronger claim than the filing supports. */
+export function flagLabel(flag: RedFlag): string {
+  if (flag.label) return flag.label;
+  if (flag.flag_type === "restatement" && /no formal amendment/i.test(flag.description)) return "Reported difference";
+  return TYPE_LABELS[flag.flag_type] ?? flag.flag_type.replace(/_/g, " ");
+}
+
+export function flagVerification(flag: RedFlag): "filing" | "computed" | "unverified" {
+  if (flag.flag_type === "governance") return "unverified";
+  if (flag.verification) return flag.verification;
+  return flag.flag_type === "restatement" || flag.flag_type === "filing_difference" ? "filing" : "computed";
+}
+
+/** When the event happened. A publication date is never used as the event date. */
+export function flagEventDate(flag: RedFlag): string {
+  const date = flag.news_source?.event_date ?? flag.event_date;
+  if (date) return flag.news_source ? formatDay(date) : formatDate(date);
+  return (!flag.news_source && flag.period) || "Undated";
+}
+
+/** Sort partial dates and fiscal periods at the start of the stated interval. */
+export function flagEventTime(flag: RedFlag): number {
+  const date = flag.news_source?.event_date ?? flag.event_date;
+  if (date) {
+    return /^\d{4}(?:-\d{2}){0,2}$/.test(date) ? Date.parse(date) : parseAsUtc(date).getTime();
+  }
+  if (flag.news_source || !flag.period) return NaN;
+  const quarter = /^(\d{4})-Q([1-4])$/.exec(flag.period);
+  if (quarter) return Date.UTC(Number(quarter[1]), (Number(quarter[2]) - 1) * 3, 1);
+  if (/^\d{4}(?:-\d{2}){0,2}$/.test(flag.period)) return Date.parse(flag.period);
+  const year = /\d{4}/.exec(flag.period);
+  return year ? Date.parse(year[0]) : NaN;
 }
 
 /**

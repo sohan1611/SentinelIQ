@@ -61,7 +61,7 @@ class DebtStressModule(BaseForensicModule):
                 ))
                 
         if valid_periods == 0:
-            return ForensicResult(score=50.0, flags=[], details={})
+            return ForensicResult(score=50.0, flags=[], details={}, usable=False)
             
         score = max(0.0, min(100.0, score))
         return ForensicResult(score=score, flags=flags, details=details)

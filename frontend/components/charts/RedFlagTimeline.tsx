@@ -1,25 +1,13 @@
 import * as React from "react";
-import { Severity } from "../modules/RedFlagItem";
-
-interface TimelineEvent {
-  id: string;
-  year: string; // e.g., "Jan 2022"
-  label: string;
-  severity: Severity;
-}
+import { flagEventDate, flagEventTime, flagLabel, normalizeSeverity } from "@/lib/utils/redFlag";
+import type { RedFlag } from "@/types/analysis";
 
 interface RedFlagTimelineProps {
-  events: TimelineEvent[];
+  flags: readonly RedFlag[];
 }
 
-export function RedFlagTimeline({ events }: RedFlagTimelineProps) {
+export function RedFlagTimeline({ flags }: RedFlagTimelineProps) {
   const dotColors = {
-    severe: "bg-risk-severe",
-    high: "bg-risk-high",
-    moderate: "bg-risk-moderate",
-  };
-
-  const tickColors = {
     severe: "bg-risk-severe",
     high: "bg-risk-high",
     moderate: "bg-risk-moderate",
@@ -31,40 +19,57 @@ export function RedFlagTimeline({ events }: RedFlagTimelineProps) {
     moderate: "Moderate",
   };
 
+  const events = flags.map((flag) => ({
+    flag,
+    time: flagEventTime(flag),
+    severity: normalizeSeverity(flag.severity),
+  }));
+  const dated = events.filter((event) => Number.isFinite(event.time)).sort((a, b) => a.time - b.time);
+  const undated = events.filter((event) => !Number.isFinite(event.time));
+
   return (
-    <div className="relative w-full overflow-hidden after:content-[''] after:absolute after:right-0 after:top-0 after:bottom-0 after:w-[48px] after:bg-gradient-to-r after:from-transparent after:to-canvas after:pointer-events-none after:z-10">
-      <div className="overflow-x-auto pb-16 pt-24 no-scrollbar">
-        <div className="relative min-w-[600px] flex items-end">
-          {/* Baseline */}
-          <div className="absolute bottom-[28px] left-0 right-0 h-[1px] bg-border" />
-
-          <ul role="list" className="flex justify-between w-full px-4 relative z-0 list-none">
-            {events.map((event, index) => (
-              <li
-                key={event.id}
-                className="flex flex-col items-center relative w-24"
-                aria-label={`${severityLabels[event.severity]} severity: ${event.label}, ${event.year}`}
-              >
-                {/* Event Label (rotated) */}
-                <div aria-hidden="true" className="absolute bottom-[56px] md:bottom-[60px] left-1/2 -translate-x-1/2 -rotate-30 transform origin-bottom-left whitespace-nowrap text-[10px] md:text-[11px] text-text-primary font-sans w-24">
-                  {event.label}
-                </div>
-
-                {/* Dot */}
-                <div aria-hidden="true" className={`absolute bottom-[44px] md:bottom-[48px] w-[6px] h-[6px] md:w-[8px] md:h-[8px] rounded-full z-10 ${dotColors[event.severity]}`} />
-
-                {/* Tick */}
-                <div aria-hidden="true" className={`absolute bottom-[28px] w-[1px] h-[16px] md:h-[20px] ${tickColors[event.severity]}`} />
-
-                {/* Year Marker */}
-                <div aria-hidden="true" className="absolute bottom-0 text-[10px] md:text-[11px] text-text-secondary font-mono">
-                  {event.year}
-                </div>
+    <div className="w-full">
+      {dated.length > 0 && (
+        <div className="relative w-full overflow-hidden after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-gradient-to-r after:from-transparent after:to-canvas after:pointer-events-none print:overflow-visible print:after:hidden">
+          <div className="overflow-x-auto pt-2 no-scrollbar print:overflow-visible">
+            <ul role="list" className="flex min-w-max px-4 list-none print:min-w-0 print:flex-wrap print:gap-y-3 print:px-0">
+              {dated.map(({ flag, severity }) => {
+                const date = flagEventDate(flag);
+                return (
+                  <li
+                    key={flag.id}
+                    className="flex w-28 shrink-0 grow flex-col items-center print:w-1/5"
+                    aria-label={`${severityLabels[severity]} severity: ${flag.description}, ${date}`}
+                    title={flag.description}
+                  >
+                    <div aria-hidden="true" className="flex h-7 w-full items-end justify-center px-2 mb-1 text-center font-sans text-[10px] md:text-[11px] leading-[14px] text-text-primary">
+                      <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{flagLabel(flag)}</span>
+                    </div>
+                    <div aria-hidden="true" className={`w-[6px] h-[6px] md:w-[8px] md:h-[8px] rounded-full ${dotColors[severity]}`} />
+                    <div aria-hidden="true" className={`w-px h-4 md:h-5 ${dotColors[severity]}`} />
+                    <div aria-hidden="true" className="w-full border-t border-border pt-1 px-1 text-center font-mono text-[10px] md:text-[11px] text-text-secondary [overflow-wrap:anywhere]">
+                      {date}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
+      {undated.length > 0 && (
+        <div className="pt-3">
+          <h3 className="font-sans text-[11px] font-medium uppercase tracking-[0.07em] text-text-secondary mb-2">Undated</h3>
+          <ul className="flex flex-col gap-1">
+            {undated.map(({ flag, severity }) => (
+              <li key={flag.id} className="flex items-start gap-2 font-sans text-[12px] text-text-primary">
+                <span aria-hidden="true" className={`w-[6px] h-[6px] rounded-full shrink-0 mt-1.5 ${dotColors[severity]}`} />
+                <span>{severityLabels[severity]}: {flag.description}</span>
               </li>
             ))}
           </ul>
         </div>
-      </div>
+      )}
     </div>
   );
 }

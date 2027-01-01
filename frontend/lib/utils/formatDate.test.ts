@@ -1,5 +1,20 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { formatDate, formatRelativeTime } from "./formatDate"
+import { formatDate, formatDay, formatRelativeTime } from "./formatDate"
+
+describe("partial dates", () => {
+  it.each([
+    ["2026-08", "Aug 2026"],
+    ["2026", "2026"],
+    ["2026-13", "—"],
+  ])("preserves the precision of %s in both display formats", (input, expected) => {
+    expect(formatDay(input)).toBe(expected)
+    expect(formatDate(input)).toBe(expected)
+  })
+
+  it("keeps the UTC day for a full date", () => {
+    expect(formatDay("2026-08-04")).toBe("4 Aug 2026")
+  })
+})
 
 describe("formatDate", () => {
   it("returns an em dash for null", () => {

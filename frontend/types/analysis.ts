@@ -1,3 +1,68 @@
+// Fields added by the audit fixes are optional: the frontend can deploy before the backend.
+export type InputStatus = "measured" | "substituted" | "unavailable" | "not_recorded";
+
+export type ModuleId = "financial" | "cashflow" | "governance" | "earnings" | "news" | "narrative";
+
+export interface AssessmentModule {
+  id: ModuleId;
+  label: string;
+  score: number | null;
+  status: InputStatus;
+  included: boolean;
+  base_weight: number;
+  effective_weight: number;
+  detail: string;
+  item_count: number | null;
+  latest_source_date: string | null;
+}
+
+export type RiskLevelId = "severe" | "high" | "moderate" | "low" | "strong";
+
+export interface Assessment {
+  formula_version: 1 | 2;
+  limited: boolean;
+  verdict: string;
+  risk_level: RiskLevelId | null;
+  confidence: "low" | "medium" | "high";
+  measured_count: number;
+  populated_count: number;
+  total_count: 5;
+  financials_assessed: boolean;
+  reason: string | null;
+  modules: AssessmentModule[];
+  component_warnings: { label: string; score: number }[];
+  latest_source_date: string | null;
+}
+
+export interface FilingValue {
+  value: number;
+  form: string;
+  filed: string;
+  url: string | null;
+}
+
+export interface FilingChange {
+  metric: string;
+  period_end: string;
+  currency: "USD";
+  estimated: boolean;
+  note: string | null;
+  change_pct: number | null;
+  original: FilingValue;
+  later: FilingValue;
+  formal_amendment: boolean;
+}
+
+export interface NewsSource {
+  quote: string;
+  publisher: string | null;
+  url: string | null;
+  published_at: string | null;
+  event_date: string | null;
+  first_observed: string;
+  ai_summary: string | null;
+}
+
 export interface RedFlag {
   id: string;
   flag_type: string;
@@ -5,6 +70,10 @@ export interface RedFlag {
   description: string;
   period: string | null;
   event_date: string | null;
+  label?: string;
+  verification?: "filing" | "computed" | "unverified";
+  filing_change?: FilingChange | null;
+  news_source?: NewsSource | null;
 }
 
 export interface DivergencePoint {
@@ -76,9 +145,37 @@ export interface GovernanceFlagDetail {
   ai_summary: string | null;
 }
 
+export interface FilingRef {
+  accession: string;
+  form: string;
+  filed: string;
+  url: string | null;
+}
+
 export interface RestatementCheckDetails {
   coverage: boolean;
   facts_checked: number;
+  unique_filings?: number | null;
+  fiscal_years?: number | null;
+  filings?: FilingRef[];
+}
+
+export interface AsFiledAggregate {
+  as_filed: number;
+  current: number;
+  modules: string[];
+  as_filed_periods: string[];
+  current_periods: string[];
+}
+
+export interface EarningsStep {
+  period: string;
+  gross_margin: number | null;
+  margin_delta: number | null;
+  net_income_growth: number | null;
+  revenue_growth: number | null;
+  deduction: number;
+  reason: string | null;
 }
 
 export interface AsFiledModuleDetails {
@@ -86,6 +183,8 @@ export interface AsFiledModuleDetails {
   period_count: number;
   scores: Partial<Record<"financial" | "cashflow" | "earnings" | "debt", number>>;
   delta: Partial<Record<"financial" | "cashflow" | "earnings" | "debt", number>>;
+  aggregate?: AsFiledAggregate | null;
+  aggregate_note?: string;
 }
 
 export interface ModuleScores {
@@ -98,9 +197,18 @@ export interface ModuleScores {
   news?: number;
 }
 
+interface ModuleInput {
+  status: InputStatus;
+  score: number | null;
+  item_count: number | null;
+  latest_date: string | null;
+}
+
 export interface ModuleDetails {
   /** 0 = legacy row (pre-Phase-15, schema_version key absent); 1 = current typed shape */
   schema_version?: number;
+  formula_version?: 1 | 2;
+  inputs?: Partial<Record<ModuleId | "revenue" | "debt", ModuleInput>>;
   scores?: ModuleScores;
   confidence?: "low" | "medium" | "high";
   revenue?: {
@@ -113,6 +221,9 @@ export interface ModuleDetails {
   earnings?: {
     margins?: MarginPoint[];
     net_incomes?: NetIncomePoint[];
+    steps?: EarningsStep[];
+    variability?: number | null;
+    variability_deduction?: number;
   };
   debt?: {
     debt_metrics?: DebtMetricPoint[];
@@ -153,6 +264,7 @@ export interface AnalysisResult {
   news_score: number | null;
   module_details: ModuleDetails | null;
   status: string;
+  assessment?: Assessment;
 }
 
 export interface AnalysisResultWithFlags extends AnalysisResult {
@@ -169,6 +281,17 @@ export interface AnalysisHistoryItem {
   earnings_score: number | null;
   narrative_score: number | null;
   news_score: number | null;
+  limited?: boolean;
+  verdict?: string;
+}
+
+export interface RecentAnalysis {
+  ticker: string;
+  name: string;
+  run_at: string;
+  integrity_score: number | null;
+  verdict: string;
+  limited: boolean;
 }
 
 export interface AnalysisStatus {

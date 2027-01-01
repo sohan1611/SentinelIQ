@@ -16,19 +16,12 @@ from app.models.analysis_result import AnalysisResult
 from app.models.user import User
 
 
-def _execute_result(value, *, first=False):
+def _database(*rows):
     result = MagicMock()
-    if first:
-        result.scalars.return_value.first.return_value = value
-    else:
-        result.scalars.return_value.all.return_value = value
-    return result
-
-
-def _scalar_result(value):
-    result = MagicMock()
-    result.scalar.return_value = value
-    return result
+    result.all.return_value = list(rows)
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+    return db
 
 
 @pytest.fixture
@@ -51,15 +44,7 @@ async def test_two_companies_both_analyzed(aapl, msft, current_user):
     aapl_analysis = AnalysisResult(id=uuid.uuid4(), company_id=aapl.id, run_at=now, status="complete", integrity_score=72.0)
     msft_analysis = AnalysisResult(id=uuid.uuid4(), company_id=msft.id, run_at=now, status="complete", integrity_score=88.0)
 
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(aapl, first=True),
-        _execute_result(aapl_analysis, first=True),
-        _scalar_result(2),
-        _execute_result(msft, first=True),
-        _execute_result(msft_analysis, first=True),
-        _scalar_result(0),
-    ])
+    db = _database((aapl, aapl_analysis, 2), (msft, msft_analysis, 0))
 
     result = await compare_analyses("AAPL,MSFT", db=db, current_user=current_user)
 
@@ -73,33 +58,17 @@ async def test_two_companies_both_analyzed(aapl, msft, current_user):
     assert result[1].red_flag_count == 0
 
 
-async def test_unknown_ticker_marked_not_found_without_querying_analysis(current_user):
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(None, first=True),  # ZZZZ: no company row
-        _execute_result(None, first=True),  # QQQQ: no company row
-    ])
+async def test_unknown_ticker_marked_not_found(current_user):
+    db = _database()
 
     result = await compare_analyses("ZZZZ,QQQQ", db=db, current_user=current_user)
 
-    assert result[0].ticker == "ZZZZ"
-    assert result[0].found is False
-    assert result[0].analysis is None
-    assert result[1].ticker == "QQQQ"
-    assert result[1].found is False
-    # Only 2 db.execute calls for 2 tickers -- a missing company short-circuits
-    # before a second (analysis) query is ever issued for it.
-    assert db.execute.await_count == 2
+    assert [(r.ticker, r.found, r.analysis) for r in result] == [("ZZZZ", False, None), ("QQQQ", False, None)]
+    assert db.execute.await_count == 1  # one query however many tickers
 
 
 async def test_known_company_with_no_completed_analysis(aapl, current_user):
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(aapl, first=True),
-        _execute_result(None, first=True),  # no completed AnalysisResult yet
-        _execute_result(aapl, first=True),
-        _execute_result(None, first=True),
-    ])
+    db = _database((aapl, None, None))
 
     result = await compare_analyses("AAPL,AAPL", db=db, current_user=current_user)
 
@@ -128,15 +97,9 @@ async def test_rejects_more_than_max_tickers(current_user):
 
 
 async def test_tickers_are_normalized_to_uppercase_and_trimmed(aapl, current_user):
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[
-        _execute_result(aapl, first=True),
-        _execute_result(None, first=True),
-        _execute_result(aapl, first=True),
-        _execute_result(None, first=True),
-    ])
+    db = _database((aapl, None, None))
 
     result = await compare_analyses(" aapl , AAPL ", db=db, current_user=current_user)
 
-    assert result[0].ticker == "AAPL"
-    assert result[1].ticker == "AAPL"
+    assert [r.ticker for r in result] == ["AAPL", "AAPL"]
+    assert all(r.found for r in result)

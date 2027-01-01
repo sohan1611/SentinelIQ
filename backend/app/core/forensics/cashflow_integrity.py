@@ -57,7 +57,7 @@ class CashFlowIntegrityModule(BaseForensicModule):
                 consecutive_high_accrual = 0
 
         if valid_periods == 0:
-            return ForensicResult(score=50.0, flags=[], details={})
+            return ForensicResult(score=50.0, flags=[], details={}, usable=False)
             
         final_score = total_score_contribution / valid_periods
         final_score = max(0.0, min(100.0, final_score))

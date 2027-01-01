@@ -18,7 +18,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p className="font-sans text-[13px] text-text-muted mb-12">
-          Effective date: June 2026
+          Effective date: January 2027
         </p>
 
         <div className="flex flex-col gap-10 font-sans text-[14px] text-text-primary leading-[1.7]">
@@ -50,7 +50,7 @@ export default function TermsPage() {
               or financial instrument.
             </p>
             <p className="text-text-secondary">
-              Integrity Scores, forensic module outputs, red flags, and AI-generated reports
+              Integrity Scores, forensic module outputs, red flags, and reports
               are algorithmic screening signals produced from automated analysis of public
               data. They represent statistical patterns and do not reflect the views of any
               licensed financial advisor, auditor, or legal professional. Always conduct your
@@ -89,8 +89,9 @@ export default function TermsPage() {
               or timeliness of underlying financial data.
             </p>
             <p className="text-text-secondary mb-4">
-              Governance and narrative analysis is powered by Google Gemini, a large language
-              model. AI-generated outputs may contain errors, omissions, or hallucinations.
+              Reports are assembled by code from saved results. Google Gemini, a large language
+              model, is used only to read news headlines and filing text. AI readings may contain
+              errors, omissions, or hallucinations.
               News coverage is sourced from RSS feeds and may not represent the full universe
               of relevant information.
             </p>
@@ -109,7 +110,7 @@ export default function TermsPage() {
             <p className="text-text-secondary mb-4">
               You may use SentinelIQ outputs for your own internal research and analysis.
               You may not reproduce, redistribute, publish, or incorporate SentinelIQ outputs
-              (including Integrity Scores, red flags, or AI-generated reports) into any
+              (including Integrity Scores, red flags, or reports) into any
               product, publication, or financial research distributed to third parties without
               independent verification of the underlying claims.
             </p>

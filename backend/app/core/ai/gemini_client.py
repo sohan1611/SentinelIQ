@@ -122,26 +122,6 @@ async def _call_with_backoff(coro_fn):
     raise last_exc
 
 
-async def generate_content(prompt: str, temperature: float | None = None) -> str | None:
-    if not await _budget_check_and_increment():
-        logger.warning(f"Gemini daily budget ({GEMINI_DAILY_BUDGET}) exhausted — skipping call")
-        return None
-    config = _build_config(temperature)
-
-    async def _call():
-        kwargs = {"model": DEFAULT_MODEL_ID, "contents": prompt}
-        if config is not None:
-            kwargs["config"] = config
-        return await client.aio.models.generate_content(**kwargs)
-
-    try:
-        response = await _call_with_backoff(_call)
-        return response.text
-    except Exception as e:
-        logger.error(f"Gemini API error: {e}")
-        return None
-
-
 async def generate_content_with_provenance(prompt: str, temperature: float = 0.0) -> GenerationResult:
     if not await _budget_check_and_increment():
         logger.warning(f"Gemini daily budget ({GEMINI_DAILY_BUDGET}) exhausted — returning neutral result")
@@ -185,11 +165,6 @@ def _parse_json(text: str | None) -> dict | list | None:
     except json.JSONDecodeError as e:
         logger.error(f"Gemini JSON decode error: {e}\nRaw text: {text}")
         return None
-
-
-async def generate_json(prompt: str, temperature: float = 0.0) -> dict | list | None:
-    text = await generate_content(prompt, temperature=temperature)
-    return _parse_json(text)
 
 
 async def generate_json_with_provenance(

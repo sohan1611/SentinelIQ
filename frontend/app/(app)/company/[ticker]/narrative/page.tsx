@@ -8,6 +8,7 @@ import { ModuleScoreBadge } from "@/components/modules/ScoreCard";
 import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useCompanyContext } from "@/contexts/CompanyContext";
+import { formatDay } from "@/lib/utils/formatDate";
 
 function toSentiment(label: string): "OPTIMISTIC" | "CAUTIONARY" | "NEUTRAL" {
   const upper = label.toUpperCase();
@@ -46,7 +47,7 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
     return (
       <div className="w-full bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center justify-center text-center mt-8">
         <div className="font-sans text-[14px] text-[#B03028] mb-1">Couldn&apos;t load this company.</div>
-        <div className="font-sans text-[12px] text-[#7A786F]">{error}</div>
+        <div className="font-sans text-[12px] text-text-secondary">{error}</div>
       </div>
     );
   }
@@ -54,14 +55,14 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
   if (!analysis) {
     return (
       <div className="w-full bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center text-center mt-8">
-        <div className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F] mb-3">
+        <div className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary mb-3">
           NARRATIVE (EXPERIMENTAL)
         </div>
         <h2 className="font-sans text-[18px] font-semibold text-[#1A1A18] mb-2">
           {company?.name ?? ticker} hasn&apos;t been analyzed yet
         </h2>
-        <p className="font-sans text-[13px] text-[#7A786F] max-w-[420px] mb-6">
-          Run an investigation from the overview tab to compare tone across recent SEC filings or news headlines.
+        <p className="font-sans text-[13px] text-text-secondary max-w-[420px] mb-6">
+          Run an investigation from the overview tab to compare tone across SEC filings or news headlines.
         </p>
         <Link href={`/company/${ticker}`} className="font-sans text-[13px] text-[#1C3558] font-medium hover:underline">
           Go to Overview →
@@ -74,11 +75,11 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
   const toneShifts = analysis.module_details?.narrative?.tone_shifts ?? [];
   const narrativeSource = analysis.module_details?.narrative?.source ?? "news_headlines";
   const isMdna = narrativeSource === "edgar_mdna";
-  const itemNoun = isMdna ? "management filings" : "recent headlines";
+  const itemNoun = isMdna ? "management filings" : `headlines gathered on ${formatDay(analysis.run_at)}`;
   const description = isMdna
-    ? "Derived from management's own discussion in recent SEC 10-K/10-Q filings. This experimental module has zero weight in the Corporate Integrity Score."
+    ? "Derived from management's own discussion in SEC 10-K/10-Q filings. This experimental module has zero weight in the Corporate Integrity Score."
     : narrativeSource === "news_headlines"
-      ? "Derived from recent news headlines. This experimental module has zero weight in the Corporate Integrity Score."
+      ? "Derived from news headlines gathered during the saved run. This experimental module has zero weight in the Corporate Integrity Score."
       : "This experimental module has zero weight in the Corporate Integrity Score.";
 
   let summary: string;
@@ -104,7 +105,7 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
       {/* SCORE PANEL */}
       <section>
         <div className="flex items-center gap-3 mb-3">
-          <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-[#7A786F]">
+          <h2 className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-secondary">
             {isMdna ? "MANAGEMENT NARRATIVE (EXPERIMENTAL)" : "NARRATIVE (EXPERIMENTAL)"}
           </h2>
           <ModuleScoreBadge score={analysis.narrative_score} />
@@ -112,7 +113,7 @@ export default function NarrativePage({ params }: { params: Promise<{ ticker: st
         <p className="font-sans text-[14px] text-[#1A1A18] leading-[1.65] mb-2">
           {summary}
         </p>
-        <p className="font-sans text-[12px] text-[#B0ADA7]">
+        <p className="font-sans text-[12px] text-text-secondary">
           {description}
         </p>
       </section>

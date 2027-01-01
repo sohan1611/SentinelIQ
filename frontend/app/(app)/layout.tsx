@@ -30,6 +30,9 @@ export default function AppLayout({
   const { user, isLoading } = useAuth()
   const [isPaletteOpen, setIsPaletteOpen] = useState(false)
 
+  const pathname = usePathname()
+  useEffect(() => setIsPaletteOpen(false), [pathname])
+
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {

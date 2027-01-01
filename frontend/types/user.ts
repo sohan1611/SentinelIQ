@@ -7,6 +7,7 @@ export interface User {
   is_active: boolean;
   org_id: string;
   role: string;
+  has_recovery_code?: boolean;
 }
 
 export interface Token {

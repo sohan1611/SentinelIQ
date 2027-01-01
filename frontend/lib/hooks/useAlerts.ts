@@ -12,6 +12,8 @@ interface UseAlertsResult {
   refetch: () => void;
 }
 
+const ALERTS_CHANGED = "sentineliq:alerts-changed"
+
 export function useAlerts(): UseAlertsResult {
   const [alerts, setAlerts] = useState<WatchlistAlert[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -23,7 +25,6 @@ export function useAlerts(): UseAlertsResult {
 
   useEffect(() => {
     let cancelled = false
-    setIsLoading(true)
     setError(null)
 
     getAlerts()
@@ -45,8 +46,15 @@ export function useAlerts(): UseAlertsResult {
     }
   }, [version])
 
+  // The nav badges are separate instances of this hook.
+  useEffect(() => {
+    window.addEventListener(ALERTS_CHANGED, refetch)
+    return () => window.removeEventListener(ALERTS_CHANGED, refetch)
+  }, [refetch])
+
   const markRead = useCallback(async (id: string) => {
     await markAlertRead(id)
+    window.dispatchEvent(new Event(ALERTS_CHANGED))
     setAlerts((prev) => {
       const target = prev.find((a) => a.id === id)
       if (target && !target.is_read) {

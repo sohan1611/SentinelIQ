@@ -23,14 +23,15 @@ ChartJS.register(LineElement, PointElement, LinearScale, CategoryScale, Tooltip,
 export interface RevenueQualityChartProps {
   divergences: DivergencePoint[];
   recvRatios: ReceivablesRatioPoint[];
+  title?: string;
   actions?: React.ReactNode;
 }
 
-export function RevenueQualityChart({ divergences, recvRatios, actions }: RevenueQualityChartProps) {
+export function RevenueQualityChart({ divergences, recvRatios, title = "Revenue Quality", actions }: RevenueQualityChartProps) {
   if (divergences.length === 0 && recvRatios.length === 0) {
     return (
       <ChartFrame
-        title="Revenue Quality"
+        title={title}
         subtitle="Revenue / OCF divergence and receivables-to-revenue ratio"
         actions={actions}
       >
@@ -77,7 +78,7 @@ export function RevenueQualityChart({ divergences, recvRatios, actions }: Revenu
 
   return (
     <ChartFrame
-      title="Revenue Quality"
+      title={title}
       subtitle="Revenue / OCF divergence and receivables-to-revenue ratio"
       actions={actions}
       accessibleTable={{

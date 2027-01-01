@@ -26,7 +26,7 @@ def _is_grounded(quote: Optional[str], source_text: str) -> bool:
 
 
 class ConsistencyEngine:
-    async def analyze(self, company_name: str, statements: List[Dict[str, str]]) -> tuple[float, list[dict], list[dict], list[dict]]:
+    async def analyze(self, company_name: str, statements: List[Dict[str, str]]) -> tuple[float | None, list[dict], list[dict], list[dict]]:
         prompt_path = Path(__file__).parent.parent / "ai" / "prompts" / "narrative_prompt.txt"
         with open(prompt_path, "r", encoding="utf-8") as f:
             prompt_template = f.read()
@@ -73,7 +73,7 @@ class ConsistencyEngine:
             })
 
         if len(snapshots) < 2:
-            return 50.0, snapshots, [], provenance_records
+            return None, snapshots, [], provenance_records
 
         snapshots = sorted(snapshots, key=lambda x: x["period"])
 
@@ -104,7 +104,7 @@ class ConsistencyEngine:
                 })
 
         if not contradiction_scores:
-            return 50.0, snapshots, contradictions, provenance_records
+            return None, snapshots, contradictions, provenance_records
 
         avg_contradiction = sum(contradiction_scores) / len(contradiction_scores)
         narrative_score = max(0.0, 100.0 - (avg_contradiction * 100.0))
