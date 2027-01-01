@@ -12,6 +12,9 @@ class WatchlistItemResponse(BaseModel):
     company: CompanyResponse
     added_at: datetime
     latest_score: Optional[float] = None
+    latest_verdict: Optional[str] = None
+    latest_limited: bool = False
+    latest_run_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True

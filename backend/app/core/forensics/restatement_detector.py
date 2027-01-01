@@ -35,6 +35,7 @@ from datetime import date
 
 from app.core.forensics.base import RedFlagData
 from app.models.edgar_fact import EdgarFinancialFact
+from app.services.sec_edgar import filing_url
 
 RESTATEMENT_LOOKBACK_YEARS = 5
 TIER1_MIN_DIVERGENCE = 0.005
@@ -58,7 +59,35 @@ _CONCEPT_LABELS = {
 }
 
 
-def detect_restatements(facts: list[EdgarFinancialFact]) -> list[RedFlagData]:
+_ESTIMATE_NOTE = "Estimate: long-term debt lines added together. It is not one reported figure."
+
+
+def _filing_change(concept: str, period_end: str, original, later, cik, *, formal: bool) -> dict:
+    def side(fact):
+        return {
+            "value": fact.value,
+            "form": fact.form_type,
+            "filed": fact.filed_date,
+            "url": filing_url(cik, fact.accession_number),
+        }
+
+    estimated = concept == "total_debt_approx"
+    return {
+        "metric": _concept_label(concept),
+        "period_end": period_end,
+        "currency": "USD",
+        "estimated": estimated,
+        "note": _ESTIMATE_NOTE if estimated else None,
+        "change_pct": (
+            round((later.value - original.value) / abs(original.value) * 100, 1) if original.value else None
+        ),
+        "original": side(original),
+        "later": side(later),
+        "formal_amendment": formal,
+    }
+
+
+def detect_restatements(facts: list[EdgarFinancialFact], cik: str | None = None) -> list[RedFlagData]:
     if not facts:
         return []
     latest = date.fromisoformat(max(f.period_end for f in facts))
@@ -78,9 +107,9 @@ def detect_restatements(facts: list[EdgarFinancialFact]) -> list[RedFlagData]:
 
         ordered = sorted(rows, key=lambda r: (r.filed_date, r.accession_number))
 
-        flag, has_amendment = _find_tier1_amendment(ordered, concept, period_end)
+        flag, has_amendment = _find_tier1_amendment(ordered, concept, period_end, cik)
         if not has_amendment:
-            flag = _check_tier2_drift(ordered, concept, period_end)
+            flag = _check_tier2_drift(ordered, concept, period_end, cik)
         if flag is not None:
             flags.append(flag)
 
@@ -88,7 +117,7 @@ def detect_restatements(facts: list[EdgarFinancialFact]) -> list[RedFlagData]:
 
 
 def _find_tier1_amendment(
-    ordered: list[EdgarFinancialFact], concept: str, period_end: str,
+    ordered: list[EdgarFinancialFact], concept: str, period_end: str, cik: str | None,
 ) -> tuple[RedFlagData | None, bool]:
     has_amendment = False
     for prev, curr in zip(ordered, ordered[1:]):
@@ -106,11 +135,14 @@ def _find_tier1_amendment(
                     f"({pct:.1%} change)."
                 ),
                 period=period_end,
+                change=_filing_change(concept, period_end, prev, curr, cik, formal=True),
             ), True
     return None, has_amendment
 
 
-def _check_tier2_drift(ordered: list[EdgarFinancialFact], concept: str, period_end: str) -> RedFlagData | None:
+def _check_tier2_drift(
+    ordered: list[EdgarFinancialFact], concept: str, period_end: str, cik: str | None,
+) -> RedFlagData | None:
     first, last = ordered[0], ordered[-1]
     if first.value == last.value:
         return None
@@ -118,7 +150,7 @@ def _check_tier2_drift(ordered: list[EdgarFinancialFact], concept: str, period_e
     if pct < TIER2_DIVERGENCE_THRESHOLD:
         return None
     return RedFlagData(
-        flag_type="restatement",
+        flag_type="filing_difference",
         severity="high" if pct >= 0.30 else "moderate",
         description=(
             f"{_concept_label(concept)} for the period ending {_format_date(period_end)} was reported differently "
@@ -128,6 +160,7 @@ def _check_tier2_drift(ordered: list[EdgarFinancialFact], concept: str, period_e
             f"with more caution than a formally amended filing."
         ),
         period=period_end,
+        change=_filing_change(concept, period_end, first, last, cik, formal=False),
     )
 
 

@@ -1,7 +1,8 @@
 import asyncio
+import calendar
 import logging
-import time
 import feedparser
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
@@ -62,11 +63,30 @@ def _score_headlines(headlines: list[str]) -> float:
     return ((avg + 1.0) / 2.0) * 100.0
 
 
-async def _fetch_google_news(company_name: str, ticker: str) -> list[dict]:
-    """Shared helper: Google News RSS for company_name+ticker → [{title, period}], cached 2h.
+def _published_date(entry) -> datetime | None:
+    """The entry's publication time, timezone-aware (feedparser gives UTC)."""
+    parsed = getattr(entry, "published_parsed", None)
+    return datetime.fromtimestamp(calendar.timegm(parsed), tz=timezone.utc) if parsed else None
 
-    All three public fetch functions hit this feed; caching it avoids three
-    separate feedparser.parse() calls for the same ticker in one analysis run.
+
+def _entry_item(entry) -> dict:
+    published = _published_date(entry)
+    source = getattr(entry, "source", None)
+    publisher = source.get("title") if isinstance(source, dict) else None
+    link = getattr(entry, "link", None)
+    return {
+        "title": (entry.title or "").strip(),
+        "period": published.strftime("%Y-%m-%d") if published else None,
+        "url": link if isinstance(link, str) and link.startswith(("http://", "https://")) else None,
+        "publisher": publisher if isinstance(publisher, str) else None,
+    }
+
+
+async def fetch_news_items(company_name: str, ticker: str) -> list[dict]:
+    """Google News RSS for company_name+ticker → [{title, period, url, publisher}], cached 2h.
+
+    All three consumers use this feed; caching it avoids three separate
+    feedparser.parse() calls for the same ticker in one analysis run.
 
     Querying on company_name OR ticker (not the bare ticker alone) avoids
     pulling unrelated stories for short/word-like tickers (e.g. F, ALL, ON,
@@ -87,14 +107,9 @@ async def _fetch_google_news(company_name: str, ticker: str) -> list[dict]:
         try:
             parsed = feedparser.parse(url)
             for entry in parsed.entries[:10]:
-                title = (entry.title or "").strip()
-                if not title:
-                    continue
-                period = None
-                if hasattr(entry, "published_parsed") and entry.published_parsed:
-                    dt = datetime.fromtimestamp(time.mktime(entry.published_parsed))
-                    period = dt.strftime("%Y-%m-%d")
-                items.append({"title": title, "period": period})
+                item = _entry_item(entry)
+                if item["title"]:
+                    items.append(item)
         except Exception:
             pass
         return items
@@ -108,50 +123,54 @@ async def _fetch_google_news(company_name: str, ticker: str) -> list[dict]:
     return items
 
 
-async def fetch_news_sentiment(company_name: str, ticker: str) -> float:
+@dataclass(frozen=True)
+class NewsSentiment:
+    score: float | None  # None: no usable headlines
+    count: int = 0
+    latest_date: str | None = None
+
+
+async def fetch_news_sentiment(company_name: str, ticker: str) -> NewsSentiment:
     cache_key = f"company:{ticker}:news"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
 
-    google_items = await _fetch_google_news(company_name, ticker)
-
-    extra_feeds = [
-        f"https://feeds.finance.yahoo.com/rss/2.0/headline?s={ticker}",
-        "https://feeds.reuters.com/reuters/businessNews",
-    ]
+    google_items = await fetch_news_items(company_name, ticker)
+    # Company-specific only: a general business feed says nothing about this company.
+    extra_feed = f"https://feeds.finance.yahoo.com/rss/2.0/headline?s={quote(ticker)}"
 
     def _fetch_extra():
-        headlines = []
+        items = []
         thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
-        for url in extra_feeds:
-            try:
-                parsed = feedparser.parse(url)
-                for entry in parsed.entries[:10]:
-                    if hasattr(entry, "published_parsed") and entry.published_parsed:
-                        dt = datetime.fromtimestamp(time.mktime(entry.published_parsed))
-                        if dt < thirty_days_ago:
-                            continue
-                    headlines.append(entry.title.lower())
-            except Exception:
-                continue
-        return headlines
+        try:
+            for entry in feedparser.parse(extra_feed).entries[:10]:
+                published = _published_date(entry)
+                if published and published < thirty_days_ago:
+                    continue
+                items.append(_entry_item(entry))
+        except Exception:
+            logger.warning(f"Yahoo news feed failed for {ticker}")
+        return items
 
     try:
-        extra_headlines = await asyncio.wait_for(
+        extra_items = await asyncio.wait_for(
             asyncio.to_thread(_fetch_extra), timeout=NEWS_FETCH_TIMEOUT_SECONDS
         )
     except asyncio.TimeoutError:
-        extra_headlines = []
-    headlines = [item["title"].lower() for item in google_items] + extra_headlines
+        extra_items = []
 
-    if not headlines:
-        return 50.0
+    items = [item for item in google_items + extra_items if item["title"]][:20]
+    if not items:
+        return NewsSentiment(score=None)
 
-    final_score = _score_headlines(headlines)
-
-    cache.set(cache_key, final_score, ttl_seconds=7200)
-    return final_score
+    result = NewsSentiment(
+        score=_score_headlines([item["title"].lower() for item in items]),
+        count=len(items),
+        latest_date=max((item["period"] for item in items if item["period"]), default=None),
+    )
+    cache.set(cache_key, result, ttl_seconds=7200)
+    return result
 
 
 async def fetch_news_statements(company_name: str, ticker: str, limit: int = 5) -> list[dict]:
@@ -160,17 +179,18 @@ async def fetch_news_statements(company_name: str, ticker: str, limit: int = 5) 
     if cached is not None:
         return cached
 
-    raw_items = (await _fetch_google_news(company_name, ticker))[:limit]
+    raw_items = (await fetch_news_items(company_name, ticker))[:limit]
 
     statements = []
     for idx, item in enumerate(raw_items):
         period = item["period"] or f"item-{idx + 1:02d}"
-        statements.append({"period": period, "text": item["title"], "source": "News"})
+        statements.append({
+            "period": period,
+            "text": item["title"],
+            "source": "News",
+            "url": item.get("url"),
+            "publisher": item.get("publisher"),
+        })
 
     cache.set(cache_key, statements, ttl_seconds=7200)
     return statements
-
-
-async def fetch_news_text(company_name: str, ticker: str) -> str:
-    raw_items = await _fetch_google_news(company_name, ticker)
-    return "\n".join(item["title"] for item in raw_items)

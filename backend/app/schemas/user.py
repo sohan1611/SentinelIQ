@@ -59,6 +59,22 @@ class PasswordChange(BaseModel):
 class AccountDelete(BaseModel):
     password: str
 
+class RecoveryCodeRequest(BaseModel):
+    current_password: str
+
+
+class RecoverRequest(BaseModel):
+    # Plain str: a malformed address must fail like an unknown one.
+    email: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=255)]
+    recovery_code: Annotated[str, StringConstraints(max_length=200)]
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password(cls, password: str) -> str:
+        return validate_new_password(password)
+
+
 class UserResponse(UserBase):
     id: UUID
     tier: str
@@ -66,6 +82,7 @@ class UserResponse(UserBase):
     is_active: bool
     org_id: UUID
     role: str
+    has_recovery_code: bool = False
 
     class Config:
         from_attributes = True

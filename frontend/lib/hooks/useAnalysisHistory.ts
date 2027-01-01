@@ -7,27 +7,21 @@ interface UseAnalysisHistoryResult {
   isLoading: boolean;
 }
 
-export function useAnalysisHistory(ticker: string, refreshKey?: string | null): UseAnalysisHistoryResult {
-  const [history, setHistory] = useState<AnalysisHistoryItem[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+export function useAnalysisHistory(ticker: string, refreshKey: number = 0): UseAnalysisHistoryResult {
+  const [state, setState] = useState<{ ticker: string; history: AnalysisHistoryItem[] } | null>(null)
 
-  // A new completed-analysis ID must refresh this hook: ticker-only dependencies previously
+  // A completed run must refresh this hook: ticker-only dependencies previously
   // left the chart rendering pre-analysis data until a manual page reload, as confirmed live.
   useEffect(() => {
     if (!ticker) return
     let cancelled = false
 
-    setIsLoading(true)
-
     getAnalysisHistory(ticker)
-      .then((data) => {
-        if (!cancelled) setHistory(data)
+      .then((history) => {
+        if (!cancelled) setState({ ticker, history })
       })
       .catch(() => {
-        if (!cancelled) setHistory([])
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
+        if (!cancelled) setState({ ticker, history: [] })
       })
 
     return () => {
@@ -35,5 +29,6 @@ export function useAnalysisHistory(ticker: string, refreshKey?: string | null): 
     }
   }, [ticker, refreshKey])
 
-  return { history, isLoading }
+  const current = state?.ticker === ticker ? state : null
+  return { history: current?.history ?? [], isLoading: !current }
 }

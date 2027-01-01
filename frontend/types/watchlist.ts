@@ -5,4 +5,8 @@ export interface WatchlistItem {
   company: Company;
   added_at: string;
   latest_score: number | null;
+  // Optional: an older backend does not send these.
+  latest_verdict?: string | null;
+  latest_limited?: boolean;
+  latest_run_at?: string | null;
 }

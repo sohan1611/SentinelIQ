@@ -6,6 +6,8 @@ from sqlalchemy.future import select
 
 from app.api.deps import get_db, get_current_user
 from app.api.middleware.rate_limit import client_ip
+from app.api.queries import latest_analysis_id
+from app.core.scoring.assessment import assess
 from app.models.user import User
 from app.models.company import Company
 from app.models.watchlist import WatchlistItem
@@ -20,30 +22,25 @@ WATCHLIST_LIMIT = 10
 @router.get("/", response_model=List[WatchlistItemResponse])
 async def get_watchlist(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     res = await db.execute(
-        select(WatchlistItem, Company)
+        select(WatchlistItem, Company, AnalysisResult)
         .join(Company, WatchlistItem.company_id == Company.id)
+        .outerjoin(AnalysisResult, AnalysisResult.id == latest_analysis_id())
         .where(WatchlistItem.user_id == current_user.id)
     )
-    items = res.all()
-    
+
     response = []
-    for wl_item, company in items:
-        # Get latest score
-        ans_res = await db.execute(
-            select(AnalysisResult.integrity_score)
-            .where(AnalysisResult.company_id == company.id, AnalysisResult.status == "complete")
-            .order_by(AnalysisResult.run_at.desc())
-            .limit(1)
-        )
-        score = ans_res.scalar()
-        
+    for wl_item, company, analysis in res.all():
+        assessment = assess(analysis) if analysis else None
         response.append({
             "id": wl_item.id,
             "company": company,
             "added_at": wl_item.added_at,
-            "latest_score": score
+            "latest_score": analysis.integrity_score if analysis else None,
+            "latest_verdict": assessment.verdict if assessment else None,
+            "latest_limited": assessment.limited if assessment else False,
+            "latest_run_at": analysis.run_at if analysis else None,
         })
-        
+
     return response
 
 @router.post("/")

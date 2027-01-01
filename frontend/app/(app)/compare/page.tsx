@@ -6,23 +6,23 @@ import { useSearchParams } from "next/navigation"
 import { Badge } from "@/components/ui/Badge"
 import { Skeleton } from "@/components/ui/Skeleton"
 import { compareAnalyses } from "@/lib/api/analysis"
-import { getRiskLevel, getRiskLabel } from "@/lib/utils/riskLabel"
 import { getScoreColor } from "@/lib/utils/scoreColor"
-import { formatScore } from "@/lib/utils/formatNumber"
+import { formatIntegrityScore } from "@/lib/utils/formatNumber"
+import { formatDay } from "@/lib/utils/formatDate"
+import { getAssessment, STATUS_TEXT } from "@/lib/utils/assessment"
+import { RISK_COLORS } from "@/lib/constants/riskThresholds"
 import { ROUTES } from "@/lib/constants/routes"
 import { ApiError } from "@/types/api"
-import type { CompareItem } from "@/types/analysis"
+import type { CompareItem, ModuleId } from "@/types/analysis"
 
-// Mirrors the COMPONENT_SCORES list on the Company Overview page, plus
-// integrity_score and confidence as their own rows -- Phase 37 (F5) is
-// read-only over data those pages already render one company at a time.
-const SCORE_ROWS: { key: keyof NonNullable<CompareItem["analysis"]>; label: string }[] = [
-  { key: "financial_score", label: "Financial Quality" },
-  { key: "cashflow_score", label: "Cash Flow Integrity" },
-  { key: "governance_score", label: "Governance Risk" },
-  { key: "earnings_score", label: "Earnings Quality" },
-  { key: "narrative_score", label: "Narrative (experimental)" },
-  { key: "news_score", label: "News Sentiment" },
+// Rows are keyed by stable module ID, the same list the company overview shows.
+const SCORE_ROWS: { id: ModuleId; label: string }[] = [
+  { id: "financial", label: "Financial Quality" },
+  { id: "cashflow", label: "Cash Flow Integrity" },
+  { id: "governance", label: "Governance Risk" },
+  { id: "earnings", label: "Earnings Quality" },
+  { id: "news", label: "News Sentiment" },
+  { id: "narrative", label: "Narrative (experimental)" },
 ]
 
 function CompareResults() {
@@ -60,7 +60,7 @@ function CompareResults() {
   if (tickers.length < 2) {
     return (
       <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center justify-center text-center min-h-[200px]">
-        <div className="font-sans text-[15px] text-[#7A786F] mb-2">Select at least 2 companies to compare.</div>
+        <div className="font-sans text-[15px] text-text-secondary mb-2">Select at least 2 companies to compare.</div>
         <Link href={ROUTES.watchlist} className="font-sans text-[13px] text-[#1C3558] hover:underline">
           Go to Watchlist →
         </Link>
@@ -101,7 +101,7 @@ function CompareResults() {
       <table className="w-full text-left border-collapse min-w-[600px]">
         <thead>
           <tr className="border-b border-[#E3DFD8]">
-            <th className="py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F] sticky left-0 bg-[#FFFFFF]"></th>
+            <th className="py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary sticky left-0 bg-[#FFFFFF]"></th>
             {items.map((item) => (
               <th key={item.ticker} className="py-3 px-4 text-left min-w-[160px]">
                 {item.found ? (
@@ -109,7 +109,7 @@ function CompareResults() {
                     {item.company_name ?? item.ticker}
                   </Link>
                 ) : (
-                  <span className="font-sans text-[14px] font-semibold text-[#B0ADA7]">{item.ticker}</span>
+                  <span className="font-sans text-[14px] font-semibold text-text-secondary">{item.ticker}</span>
                 )}
                 <div className="font-mono text-[11px] text-[#1C3558] mt-0.5">{item.ticker}</div>
               </th>
@@ -118,25 +118,46 @@ function CompareResults() {
         </thead>
         <tbody>
           <tr className="border-b border-[#E3DFD8] bg-[#F6F4EF]">
-            <td className="py-3 px-4 font-sans text-[11px] font-medium uppercase tracking-[0.06em] text-[#7A786F] sticky left-0 bg-[#F6F4EF]">
+            <td className="py-3 px-4 font-sans text-[11px] font-medium uppercase tracking-[0.06em] text-text-secondary sticky left-0 bg-[#F6F4EF]">
               Integrity Score
             </td>
             {items.map((item) => {
               const score = item.analysis?.integrity_score ?? null
+              const assessment = item.analysis ? getAssessment(item.analysis) : null
               return (
-                <td key={item.ticker} className="py-3 px-4">
+                <td key={item.ticker} className="py-3 px-4 align-top">
                   {!item.found ? (
-                    <span className="font-sans text-[12px] text-[#B0ADA7]">Unknown ticker</span>
-                  ) : !item.analysis ? (
+                    <span className="font-sans text-[12px] text-text-secondary">Unknown ticker</span>
+                  ) : !item.analysis || !assessment ? (
                     <Link href={ROUTES.company(item.ticker)} className="font-sans text-[12px] text-[#1C3558] hover:underline">
                       Not yet analyzed →
                     </Link>
                   ) : (
-                    <div className="flex flex-col gap-1">
-                      <span className="font-mono text-[18px] font-bold" style={{ color: score !== null ? getScoreColor(score) : "#B0ADA7" }}>
-                        {formatScore(score)}
-                      </span>
-                      {score !== null && <Badge risk={getRiskLevel(score)}>{getRiskLabel(score)}</Badge>}
+                    <div className="flex flex-col items-start gap-1">
+                      {assessment.limited && (
+                        <span className="font-sans text-[12px] font-semibold uppercase tracking-[0.06em] text-text-secondary">
+                          Limited Data
+                        </span>
+                      )}
+                      {score === null ? (
+                        <span className="font-sans text-[12px] text-text-secondary">No score</span>
+                      ) : (
+                        <span
+                          className="font-mono text-[18px] font-bold text-text-secondary"
+                          style={{ color: !assessment.limited && assessment.risk_level ? RISK_COLORS[assessment.risk_level] : undefined }}
+                        >
+                          {formatIntegrityScore(score)}
+                        </span>
+                      )}
+                      {!assessment.limited && assessment.risk_level && (
+                        <Badge risk={assessment.risk_level}>{assessment.verdict}</Badge>
+                      )}
+                      {assessment.component_warnings.map((w) => (
+                        <span key={w.label} className="font-sans text-[11px] text-risk-high">
+                          Weak: {w.label} <span className="font-mono">{formatIntegrityScore(w.score)}</span>
+                        </span>
+                      ))}
+                      <span className="font-sans text-[11px] text-text-secondary">Saved {formatDay(item.analysis.run_at)}</span>
                     </div>
                   )}
                 </td>
@@ -145,16 +166,20 @@ function CompareResults() {
           </tr>
 
           {SCORE_ROWS.map((row) => (
-            <tr key={row.key} className="border-b border-[#E3DFD8]">
-              <td className="py-3 px-4 font-sans text-[12px] text-[#7A786F] sticky left-0 bg-[#FFFFFF]">{row.label}</td>
+            <tr key={row.id} className="border-b border-[#E3DFD8]">
+              <td className="py-3 px-4 font-sans text-[12px] text-text-secondary sticky left-0 bg-[#FFFFFF]">{row.label}</td>
               {items.map((item) => {
-                const score = item.analysis ? (item.analysis[row.key] as number | null) : null
+                const entry = item.analysis ? getAssessment(item.analysis).modules.find((m) => m.id === row.id) : undefined
+                const score = entry?.score ?? null
                 return (
                   <td key={item.ticker} className="py-3 px-4 font-mono text-[14px]">
                     {score !== null ? (
-                      <span style={{ color: getScoreColor(score) }}>{formatScore(score)}</span>
+                      <span style={{ color: getScoreColor(score) }}>{formatIntegrityScore(score)}</span>
                     ) : (
-                      <span className="text-[#B0ADA7]">—</span>
+                      <span className="text-text-secondary">—</span>
+                    )}
+                    {entry && entry.status !== "measured" && (
+                      <div className="font-sans text-[11px] text-text-secondary">{STATUS_TEXT[entry.status]}</div>
                     )}
                   </td>
                 )
@@ -163,16 +188,16 @@ function CompareResults() {
           ))}
 
           <tr className="border-b border-[#E3DFD8]">
-            <td className="py-3 px-4 font-sans text-[12px] text-[#7A786F] sticky left-0 bg-[#FFFFFF]">Confidence</td>
+            <td className="py-3 px-4 font-sans text-[12px] text-text-secondary sticky left-0 bg-[#FFFFFF]">Confidence</td>
             {items.map((item) => (
               <td key={item.ticker} className="py-3 px-4 font-sans text-[12px] uppercase tracking-[0.04em] text-[#1A1A18]">
-                {item.analysis?.module_details?.confidence ?? "—"}
+                {item.analysis?.assessment?.confidence ?? "—"}
               </td>
             ))}
           </tr>
 
           <tr>
-            <td className="py-3 px-4 font-sans text-[12px] text-[#7A786F] sticky left-0 bg-[#FFFFFF]">Red Flags</td>
+            <td className="py-3 px-4 font-sans text-[12px] text-text-secondary sticky left-0 bg-[#FFFFFF]">Red Flags</td>
             {items.map((item) => (
               <td key={item.ticker} className="py-3 px-4 font-mono text-[14px]">
                 {item.analysis ? (
@@ -180,7 +205,7 @@ function CompareResults() {
                     {item.red_flag_count}
                   </span>
                 ) : (
-                  <span className="text-[#B0ADA7]">—</span>
+                  <span className="text-text-secondary">—</span>
                 )}
               </td>
             ))}
@@ -196,7 +221,7 @@ export default function ComparePage() {
     <div className="w-full max-w-[1200px]">
       <div className="mb-6">
         <h1 className="font-sans text-[22px] font-semibold text-[#1A1A18] mb-1">Compare Companies</h1>
-        <p className="font-sans text-[13px] text-[#7A786F]">
+        <p className="font-sans text-[13px] text-text-secondary">
           Side-by-side Integrity Scores from each company&apos;s most recent completed analysis.
         </p>
       </div>

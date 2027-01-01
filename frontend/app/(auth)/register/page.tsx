@@ -90,7 +90,7 @@ function RegisterForm() {
         <h1 className="font-sans text-[16px] font-semibold text-[#1A1A18] mb-1">
           SentinelIQ
         </h1>
-        <p className="font-sans text-[12px] text-[#B0ADA7]">
+        <p className="font-sans text-[12px] text-text-secondary">
           Corporate fraud intelligence.
         </p>
       </div>
@@ -99,7 +99,7 @@ function RegisterForm() {
         <h2 className="font-sans text-[18px] font-semibold text-[#1A1A18] mb-[8px]">
           Create your account
         </h2>
-        <p className="font-sans text-[13px] text-[#7A786F] mb-[24px]">
+        <p className="font-sans text-[13px] text-text-secondary mb-[24px]">
           Free to start. No credit card required.
         </p>
 
@@ -224,7 +224,7 @@ function RegisterForm() {
                   className="w-4 h-4 bg-[#FFFFFF] border-[#E3DFD8] rounded-[4px] accent-[#1C3558] cursor-pointer disabled:cursor-not-allowed"
                 />
               </div>
-              <label htmlFor="terms" className="ml-3 font-sans text-[12px] text-[#7A786F] cursor-pointer">
+              <label htmlFor="terms" className="ml-3 font-sans text-[12px] text-text-secondary cursor-pointer">
                 I agree to the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-[#1C3558] hover:underline">Terms of Service</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[#1C3558] hover:underline">Privacy Policy</Link>.
               </label>
             </div>
@@ -251,7 +251,7 @@ function RegisterForm() {
       </div>
 
       <div className="text-center mt-[20px]">
-        <span className="font-sans text-[13px] text-[#7A786F]">
+        <span className="font-sans text-[13px] text-text-secondary">
           Already have an account?{" "}
         </span>
         <Link href={next ? `${ROUTES.login}?next=${encodeURIComponent(next)}` : ROUTES.login} className="font-sans text-[13px] text-[#1C3558] hover:underline">

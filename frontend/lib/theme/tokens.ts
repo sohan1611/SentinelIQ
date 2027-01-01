@@ -14,8 +14,9 @@ export const colors = {
   navy: "#1C3558",
   text: {
     primary: "#1A1A18",
-    secondary: "#7A786F",
-    muted: "#B0ADA7",
+    // Both keep at least 4.5:1 on white and on canvas.
+    secondary: "#6B6960",
+    muted: "#6B6960",
   },
   risk: {
     severe: "#6E1010",

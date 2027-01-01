@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { SupportLink } from "@/components/shared/SupportLink"
+import { ActivitySummary, DeletionSummary } from "@/components/shared/DataSummary"
 
 export const metadata: Metadata = {
   title: "Privacy Policy — SentinelIQ",
@@ -18,7 +19,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="font-sans text-[13px] text-text-muted mb-12">
-          Effective date: June 2026
+          Effective date: January 2027
         </p>
 
         <div className="flex flex-col gap-10 font-sans text-[14px] text-text-primary leading-[1.7]">
@@ -48,20 +49,29 @@ export default function PrivacyPage() {
             </p>
             <p className="text-text-secondary mb-4">
               <span className="font-medium text-text-primary">Analysis history.</span>{" "}
-              We record which companies you have analyzed, the resulting scores, red flags,
-              and generated reports. This data is associated with your account and is used
-              to enforce the free-tier usage limit (5 fresh analyses per calendar month)
-              and to let you revisit past results.
+              We record which companies you analyzed and when. That record is linked to your
+              account. It enforces the free limit (5 fresh analyses per calendar month) and
+              lets you revisit results. The scores, red flags and reports themselves are shared
+              company results and are not linked to you.
             </p>
             <p className="text-text-secondary mb-4">
-              <span className="font-medium text-text-primary">Watchlist.</span>{" "}
-              If you add companies to your watchlist, we store that list under your account.
+              <span className="font-medium text-text-primary">Watchlist and alerts.</span>{" "}
+              If you add companies to your watchlist, we store that list and any alerts under
+              your account.
+            </p>
+            <div className="text-text-secondary mb-4">
+              <span className="font-medium text-text-primary">Account activity.</span>{" "}
+              Sign-ups, sign-ins, sign-outs, password changes, recovery code use, analysis runs and watchlist changes.
+              <ActivitySummary />
+            </div>
+            <p className="text-text-secondary mb-4">
+              <span className="font-medium text-text-primary">Recovery code.</span>{" "}
+              If you create one, we store only a hash of it.
             </p>
             <p className="text-text-secondary">
-              <span className="font-medium text-text-primary">Error feedback.</span>{" "}
-              If you submit a flag issue report via the &quot;Report an issue&quot; feature, we log
-              the analysis ID, the flag ID, and the message you wrote. This is stored in
-              server logs and is not attached to a permanent database record.
+              <span className="font-medium text-text-primary">Issue reports.</span>{" "}
+              If you use &quot;Report an issue&quot;, the analysis ID, flag ID, your account ID and your
+              message are written to server logs. They are not saved in our database.
             </p>
           </section>
 
@@ -73,8 +83,7 @@ export default function PrivacyPage() {
             </div>
             <p className="text-text-secondary mb-4">
               We do not run third-party analytics (no Google Analytics, no Meta Pixel,
-              no tracking cookies). We do not collect IP addresses beyond what is incidentally
-              captured in server access logs (which rotate automatically). We do not collect
+              no tracking cookies). We do not collect
               payment information — there is currently no paid tier.
             </p>
             <p className="text-text-secondary">
@@ -91,8 +100,8 @@ export default function PrivacyPage() {
             </div>
             <p className="text-text-secondary mb-4">
               <span className="font-medium text-text-primary">Google Gemini.</span>{" "}
-              Governance and narrative analysis sends news text to Google&apos;s Gemini API.
-              This means excerpts of recent news coverage about a company you analyze are
+              AI reads news headlines and SEC filing text through Google&apos;s Gemini API.
+              This means excerpts of news coverage and filings about a company you analyze are
               transmitted to Google. We do not send your personal information or account
               details to Google. Google&apos;s data use is governed by its API terms of service.
             </p>
@@ -121,10 +130,10 @@ export default function PrivacyPage() {
               5. DATA RETENTION
             </div>
             <p className="text-text-secondary mb-4">
-              Analysis results and associated red flags and reports are retained
-              indefinitely to support the trend history feature (which lets you see how a
-              company&apos;s Integrity Score changes over time across multiple runs). Watchlist
-              data is retained until you remove items or delete your account.
+              Shared company results, red flags and reports are kept indefinitely so score
+              history works. Your account data, including activity and analysis-run history,
+              is kept until you delete your account. Watchlist items are also removed when you
+              remove them.
             </p>
             <p className="text-text-secondary">
               In-memory caches (financial data, news) expire automatically after 2–24 hours
@@ -138,11 +147,10 @@ export default function PrivacyPage() {
             <div className="font-sans text-[10px] uppercase tracking-[0.08em] text-text-secondary mb-3">
               6. YOUR RIGHTS
             </div>
-            <p className="text-text-secondary">
-              You can delete your account and its associated data at any time from Settings →
-              Account. Deletion is immediate. Company analysis results (which contain no personal
-              data) are kept.
-            </p>
+            <div className="text-text-secondary">
+              <p className="mb-2">You can delete your account at any time from Settings → Account. Deletion is immediate.</p>
+              <DeletionSummary />
+            </div>
           </section>
 
           <div className="w-full h-[1px] bg-border" />

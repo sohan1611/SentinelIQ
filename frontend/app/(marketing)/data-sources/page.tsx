@@ -75,8 +75,9 @@ export default function DataSourcesPage() {
               For companies with usable U.S. SEC XBRL coverage, SentinelIQ reads historical
               filings for selected financial facts through SEC EDGAR&apos;s public API.
               It flags qualifying changes to previously reported figures and computes
-              a separate <em>as-filed</em> forensic score from the earliest filed values
-              for each period.
+              <em>as-filed</em> forensic scores from the earliest filed values for each period.
+              A formal amendment is labelled &quot;Amended filing&quot;. A later filing that differs
+              without one is labelled &quot;Reported difference&quot; and may be a reclassification.
             </p>
 
             <div className="bg-[#FDF2DC] border border-[#C47A14] rounded-[6px] px-4 py-3">
@@ -84,9 +85,11 @@ export default function DataSourcesPage() {
                 Separate as-filed coverage
               </p>
               <p className="font-sans text-[13px] text-text-secondary">
-                The as-filed score appears alongside the headline Integrity Score. Differences
-                between the two can help users investigate revisions. The as-filed comparison
-                depends on the financial facts available in EDGAR for each company.
+                A combined as-filed comparison is shown only when both sides can use the same
+                modules, the same weights and the same fiscal years. EDGAR has no gross margin,
+                so Earnings Quality is not in it. Governance and news are not in it either. When
+                a like-for-like figure can&apos;t be computed, the reason is shown instead. It does
+                not change the headline Integrity Score.
               </p>
             </div>
           </section>
@@ -161,7 +164,8 @@ export default function DataSourcesPage() {
             <p className="text-text-secondary">
               Each provider attempt has a 30-second timeout. SentinelIQ tracks its daily
               budget of 200 generations in the database. When the budget is exhausted,
-              new generations use the caller&apos;s fallback.
+              the affected check is left out of the score. Reports are assembled by code from saved
+              results. AI is only used to read headlines and filing text.
             </p>
           </section>
 
@@ -184,7 +188,7 @@ export default function DataSourcesPage() {
                 "Alternative data (satellite imagery, credit card data, web traffic)",
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2">
-                  <span className="text-[#B0ADA7] mt-[2px]">—</span>
+                  <span className="text-text-secondary mt-[2px]">—</span>
                   <span>{item}</span>
                 </li>
               ))}

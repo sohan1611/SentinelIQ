@@ -55,8 +55,8 @@ const components: Components = {
     </code>
   ),
   table: ({ children }) => (
-    <div className="w-full overflow-x-auto mb-4">
-      <table className="w-full text-left border-collapse">{children}</table>
+    <div className="w-full overflow-x-auto mb-4 print:overflow-visible">
+      <table className="w-full text-left border-collapse break-words print:table-fixed">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead className="border-b border-border">{children}</thead>,

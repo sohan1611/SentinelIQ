@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { normalizeSeverity, flagDate, getFlagEvidence } from "./redFlag"
+import { normalizeSeverity, flagDate, flagEventDate, getFlagEvidence } from "./redFlag"
 import type { ModuleDetails, RedFlag } from "@/types/analysis"
 
 function makeFlag(overrides: Partial<RedFlag> = {}): RedFlag {
@@ -53,6 +53,24 @@ describe("flagDate", () => {
   it("falls back to an em dash when both event_date and period are null", () => {
     const flag = makeFlag({ event_date: null, period: null })
     expect(flagDate(flag)).toBe("—")
+  })
+})
+
+describe("flagEventDate", () => {
+  it("preserves the precision of a filing event date", () => {
+    expect(flagEventDate(makeFlag({ event_date: "2026" }))).toBe("2026")
+  })
+
+  it("uses the partial news event date ahead of the flag date or publication date", () => {
+    const flag = makeFlag({
+      flag_type: "governance",
+      event_date: "2026-07-01",
+      news_source: {
+        quote: "An inquiry was reported.", publisher: null, url: null, published_at: "2026-09-01",
+        event_date: "2026-08", first_observed: "2026-09-02", ai_summary: null,
+      },
+    })
+    expect(flagEventDate(flag)).toBe("Aug 2026")
   })
 })
 

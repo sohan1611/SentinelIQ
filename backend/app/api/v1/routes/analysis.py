@@ -4,16 +4,19 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import func
+from sqlalchemy import and_, func
 
 from app.api.deps import get_db, get_current_user
 from app.api.middleware.rate_limit import rate_limit, client_ip
+from app.api.queries import latest_analysis_id, latest_with_flags
+from app.core.reporting.flags import present_flag
+from app.core.scoring.assessment import assess
 from app.models.user import User
 from app.models.company import Company
 from app.models.analysis_result import AnalysisResult
 from app.models.analysis_run import AnalysisRun
 from app.models.red_flag import RedFlag
-from app.schemas.analysis import AnalysisRunRequest, AnalysisRunResponse, AnalysisStatusResponse, AnalysisResultResponse, AnalysisHistoryItem, AnalysisUsageResponse, RedFlagResponse, CompareItemResponse
+from app.schemas.analysis import AnalysisRunRequest, AnalysisRunResponse, AnalysisStatusResponse, AnalysisResultResponse, AnalysisHistoryItem, AnalysisUsageResponse, CompareItemResponse, RecentAnalysisItem
 from app.services.audit_log import log_action
 from app.tasks.analysis_worker import run_full_analysis
 from app.tasks.reaper import maybe_reap_stuck_analyses
@@ -26,6 +29,7 @@ FREE_TIER_MONTHLY_LIMIT = 5
 ANALYSIS_CACHE_TTL = timedelta(hours=6)
 ANALYSIS_HISTORY_LIMIT = 24
 COMPARE_MAX_TICKERS = 5
+RECENT_LIMIT = 5
 
 
 def _free_tier_usage_query(user_id, since):
@@ -151,37 +155,69 @@ async def compare_analyses(tickers: str, db: AsyncSession = Depends(get_db), cur
             detail={"error": {"code": "TOO_MANY_TICKERS", "message": f"Compare up to {COMPARE_MAX_TICKERS} companies at once."}},
         )
 
+    flag_count = (
+        select(func.count(RedFlag.id))
+        .where(RedFlag.analysis_id == AnalysisResult.id)
+        .correlate(AnalysisResult)
+        .scalar_subquery()
+    )
+    res = await db.execute(
+        select(Company, AnalysisResult, flag_count)
+        .outerjoin(AnalysisResult, AnalysisResult.id == latest_analysis_id())
+        .where(Company.ticker.in_(ticker_list))
+    )
+    rows = {company.ticker: (company, analysis, count) for company, analysis, count in res.all()}
+
     results: list[CompareItemResponse] = []
     for ticker in ticker_list:
-        comp_res = await db.execute(select(Company).where(Company.ticker == ticker))
-        company = comp_res.scalars().first()
-        if not company:
+        if ticker not in rows:
             results.append(CompareItemResponse(ticker=ticker, found=False))
             continue
-
-        analysis_res = await db.execute(
-            select(AnalysisResult)
-            .where(AnalysisResult.company_id == company.id, AnalysisResult.status == "complete")
-            .order_by(AnalysisResult.run_at.desc())
-            .limit(1)
-        )
-        analysis = analysis_res.scalars().first()
-        if not analysis:
-            results.append(CompareItemResponse(ticker=ticker, company_name=company.name, found=True, analysis=None))
-            continue
-
-        flag_count_res = await db.execute(select(func.count(RedFlag.id)).where(RedFlag.analysis_id == analysis.id))
-        flag_count = flag_count_res.scalar() or 0
-
+        company, analysis, count = rows[ticker]
         results.append(CompareItemResponse(
             ticker=ticker,
             company_name=company.name,
             found=True,
-            red_flag_count=flag_count,
-            analysis=AnalysisResultResponse.model_validate(analysis),
+            red_flag_count=(count or 0) if analysis else 0,
+            analysis=AnalysisResultResponse.model_validate(analysis) if analysis else None,
         ))
 
     return results
+
+
+@router.get("/recent", response_model=list[RecentAnalysisItem])
+async def get_recent_analyses(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """The user's own last companies (audit #33), from their AnalysisRun rows."""
+    latest_run = (
+        select(AnalysisRun.company_id, AnalysisRun.analysis_result_id, AnalysisRun.run_at.label("opened_at"))
+        .join(AnalysisResult, and_(
+            AnalysisResult.id == AnalysisRun.analysis_result_id,
+            AnalysisResult.status == "complete",
+        ))
+        .where(AnalysisRun.user_id == current_user.id)
+        .distinct(AnalysisRun.company_id)
+        .order_by(AnalysisRun.company_id, AnalysisRun.run_at.desc())
+        .subquery()
+    )
+    res = await db.execute(
+        select(Company, AnalysisResult)
+        .join(latest_run, latest_run.c.company_id == Company.id)
+        .join(AnalysisResult, AnalysisResult.id == latest_run.c.analysis_result_id)
+        .order_by(latest_run.c.opened_at.desc())
+        .limit(RECENT_LIMIT)
+    )
+    items = []
+    for company, analysis in res.all():
+        assessment = assess(analysis)
+        items.append(RecentAnalysisItem(
+            ticker=company.ticker,
+            name=company.name,
+            run_at=analysis.run_at,
+            integrity_score=analysis.integrity_score,
+            verdict=assessment.verdict,
+            limited=assessment.limited,
+        ))
+    return items
 
 
 @router.get("/{analysis_id}/status", response_model=AnalysisStatusResponse)
@@ -217,27 +253,17 @@ async def get_analysis_status(analysis_id: str, db: AsyncSession = Depends(get_d
 
 @router.get("/company/{ticker}")
 async def get_latest_analysis(ticker: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
-    ticker = ticker.upper()
-    comp_res = await db.execute(select(Company).where(Company.ticker == ticker))
-    company = comp_res.scalars().first()
+    company, analysis, flags, _ = await latest_with_flags(db, ticker.upper())
     if not company:
         raise HTTPException(status_code=404, detail={"error": {"code": "NOT_FOUND", "message": "Company not found"}})
-
-    analysis_res = await db.execute(
-        select(AnalysisResult)
-        .where(AnalysisResult.company_id == company.id, AnalysisResult.status == "complete")
-        .order_by(AnalysisResult.run_at.desc())
-        .limit(1)
-    )
-    analysis = analysis_res.scalars().first()
     if not analysis:
         raise HTTPException(status_code=404, detail={"error": {"code": "NOT_FOUND", "message": "No complete analysis found for this company"}})
 
-    flags_res = await db.execute(select(RedFlag).where(RedFlag.analysis_id == analysis.id))
-    flags = flags_res.scalars().all()
-
-    result_dict = AnalysisResultResponse.model_validate(analysis).model_dump()
-    result_dict["red_flags"] = [RedFlagResponse.model_validate(f).model_dump() for f in flags]
+    response = AnalysisResultResponse.model_validate(analysis)
+    result_dict = response.model_dump()
+    result_dict["red_flags"] = [
+        present_flag(flag, analysis.module_details, analysis.run_at).model_dump() for flag in flags
+    ]
 
     return result_dict
 
@@ -245,17 +271,27 @@ async def get_latest_analysis(ticker: str, db: AsyncSession = Depends(get_db), c
 @router.get("/company/{ticker}/history", response_model=list[AnalysisHistoryItem])
 async def get_analysis_history(ticker: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     ticker = ticker.upper()
-    comp_res = await db.execute(select(Company).where(Company.ticker == ticker))
-    company = comp_res.scalars().first()
-    if not company:
-        raise HTTPException(status_code=404, detail={"error": {"code": "NOT_FOUND", "message": "Company not found"}})
-
-    history_res = await db.execute(
-        select(AnalysisResult)
-        .where(AnalysisResult.company_id == company.id, AnalysisResult.status == "complete")
+    res = await db.execute(
+        select(Company.id, AnalysisResult)
+        .outerjoin(AnalysisResult, and_(
+            AnalysisResult.company_id == Company.id,
+            AnalysisResult.status == "complete",
+        ))
+        .where(Company.ticker == ticker)
         .order_by(AnalysisResult.run_at.desc())
         .limit(ANALYSIS_HISTORY_LIMIT)
     )
+    rows = res.all()
+    if not rows:
+        raise HTTPException(status_code=404, detail={"error": {"code": "NOT_FOUND", "message": "Company not found"}})
+
     # Query is newest-first (so LIMIT keeps the most recent runs); reverse to
     # chronological order for the trend chart's x-axis.
-    return list(reversed(history_res.scalars().all()))
+    items = []
+    for _, analysis in reversed(rows):
+        if analysis is None:
+            continue
+        assessment = assess(analysis)
+        item = AnalysisHistoryItem.model_validate(analysis)
+        items.append(item.model_copy(update={"limited": assessment.limited, "verdict": assessment.verdict}))
+    return items

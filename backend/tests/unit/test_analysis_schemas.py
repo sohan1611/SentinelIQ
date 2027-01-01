@@ -114,18 +114,19 @@ def test_schema_version_defaults_to_zero_for_legacy_rows():
     assert response.module_details.schema_version == 0
 
 
-def test_schema_version_is_one_for_current_rows():
+def test_stored_schema_version_is_preserved():
     response = AnalysisResultResponse.model_validate(
         AnalysisResult(
             id=uuid.uuid4(), company_id=uuid.uuid4(), run_at=datetime.now(timezone.utc),
             module_details=_module_details_v1(), status="complete",
         )
     )
-    assert response.module_details.schema_version == CURRENT_SCHEMA_VERSION == 1
+    assert response.module_details.schema_version == 1
+    assert CURRENT_SCHEMA_VERSION == 2
 
 
-def test_current_schema_version_constant_is_one():
-    assert CURRENT_SCHEMA_VERSION == 1
+def test_current_schema_version_constant_is_two():
+    assert CURRENT_SCHEMA_VERSION == 2
 
 
 # ---------------------------------------------------------------------------

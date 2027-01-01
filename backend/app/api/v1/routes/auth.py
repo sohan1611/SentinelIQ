@@ -1,3 +1,5 @@
+import base64
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -22,7 +24,16 @@ from app.models.revoked_token import RevokedToken
 from app.models.user import User
 from app.models.watchlist import WatchlistItem
 from app.models.watchlist_alert import WatchlistAlert
-from app.schemas.user import AccountDelete, MAX_PASSWORD_BYTES, PasswordChange, UserCreate, UserResponse, UserUpdate
+from app.schemas.user import (
+    AccountDelete,
+    MAX_PASSWORD_BYTES,
+    PasswordChange,
+    RecoverRequest,
+    RecoveryCodeRequest,
+    UserCreate,
+    UserResponse,
+    UserUpdate,
+)
 from app.services.audit_log import log_action
 
 router = APIRouter()
@@ -38,6 +49,20 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def get_password_hash(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+# Compared against when there is no code, so an unknown email costs the same time.
+_NO_CODE_HASH = get_password_hash(secrets.token_hex(16))
+
+
+def new_recovery_code() -> str:
+    """160 random bits as 32 base32 characters in groups of four."""
+    text = base64.b32encode(secrets.token_bytes(20)).decode("ascii")
+    return "-".join(text[i:i + 4] for i in range(0, len(text), 4))
+
+
+def normalize_recovery_code(code: str) -> str:
+    return "".join(ch for ch in code.upper() if ch.isalnum())
 
 
 def create_access_token(subject: str | Any, expires_delta: timedelta) -> str:
@@ -274,4 +299,46 @@ async def delete_account(
     await db.commit()
 
     response.delete_cookie(key="sentineliq_token", path="/")
+    return {"status": "ok"}
+
+
+@router.post("/recovery-code", dependencies=[Depends(rate_limit("recovery_code", 5))])
+async def create_recovery_code(
+    body: RecoveryCodeRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Creates or replaces the one-time code. Only its hash is stored."""
+    user = await _confirm_current_password(db, current_user.id, body.current_password)
+    code = new_recovery_code()
+    user.recovery_code_hash = get_password_hash(normalize_recovery_code(code))
+    log_action(db, user.id, "recovery_code_created", ip_address=client_ip(request))
+    await db.commit()
+    return {"recovery_code": code}
+
+
+@router.post("/recover", dependencies=[Depends(rate_limit("recover", 5))])
+async def recover_account(body: RecoverRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    # The row lock makes a second concurrent use wait, then find the code gone.
+    result = await db.execute(
+        select(User)
+        .where(func.lower(User.email) == body.email)
+        .order_by((User.email == body.email).desc(), User.created_at)
+        .limit(1)
+        .with_for_update()
+    )
+    user = result.scalars().first()
+    stored = user.recovery_code_hash if user else None
+    matches = verify_password(normalize_recovery_code(body.recovery_code), stored or _NO_CODE_HASH)
+    if not (matches and stored and user.is_active):
+        raise HTTPException(
+            status_code=400,
+            detail={"error": {"code": "RECOVERY_FAILED", "message": "That email and recovery code don't match."}},
+        )
+
+    user.hashed_pw = get_password_hash(body.new_password)
+    user.recovery_code_hash = None
+    log_action(db, user.id, "password_recovery", ip_address=client_ip(request))
+    await db.commit()
     return {"status": "ok"}

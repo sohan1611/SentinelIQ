@@ -9,7 +9,6 @@ import { RedFlagTimeline } from "@/components/charts/RedFlagTimeline";
 import { NarrativeComparison } from "@/components/modules/NarrativeComparison";
 import { SearchBar } from "@/components/layout/SearchBar";
 import { CompanyCard } from "@/components/shared/CompanyCard";
-import { RecommendationBox } from "@/components/modules/RecommendationBox";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Input } from "@/components/ui/Input";
@@ -85,19 +84,19 @@ export default function DesignSystemShowcase() {
         <SectionHeader title="01 — INTEGRITY SCORE GAUGE" />
         <div className="flex flex-wrap items-end justify-start gap-8">
           <VariantBlock label="High Risk (31)">
-            <IntegrityScoreGauge score={31} lastAnalyzed="June 9, 2025" />
+            <IntegrityScoreGauge score={31} verdict="High Risk" riskLevel="high" lastAnalyzed="June 9, 2025" />
           </VariantBlock>
           <VariantBlock label="Moderate Risk (52)">
-            <IntegrityScoreGauge score={52} lastAnalyzed="June 9, 2025" />
+            <IntegrityScoreGauge score={52} verdict="Moderate Risk" riskLevel="moderate" lastAnalyzed="June 9, 2025" />
           </VariantBlock>
           <VariantBlock label="Low Risk (78)">
-            <IntegrityScoreGauge score={78} lastAnalyzed="June 9, 2025" />
+            <IntegrityScoreGauge score={78} verdict="Low Risk" riskLevel="low" lastAnalyzed="June 9, 2025" />
           </VariantBlock>
           <VariantBlock label="Strong Integrity (91)">
-            <IntegrityScoreGauge score={91} lastAnalyzed="June 9, 2025" />
+            <IntegrityScoreGauge score={91} verdict="Strong Integrity" riskLevel="strong" lastAnalyzed="June 9, 2025" />
           </VariantBlock>
           <VariantBlock label="Loading Skeleton">
-            <IntegrityScoreGauge score={0} lastAnalyzed="June 9, 2025" loading={true} />
+            <IntegrityScoreGauge score={null} verdict="" riskLevel={null} lastAnalyzed="June 9, 2025" loading={true} />
           </VariantBlock>
         </div>
 
@@ -161,14 +160,14 @@ export default function DesignSystemShowcase() {
         {/* 05 — RED FLAG TIMELINE */}
         <SectionHeader title="05 — RED FLAG TIMELINE" />
         <VariantBlock label="Horizontal scrollable timeline with fade mask" width="w-full">
-          <RedFlagTimeline events={[
-            { id: "1", year: "Jan 2022", label: "Revenue Miss", severity: "moderate" },
-            { id: "2", year: "Apr 2022", label: "CFO Resigned", severity: "high" },
-            { id: "3", year: "Sep 2022", label: "Auditor Changed", severity: "high" },
-            { id: "4", year: "Feb 2023", label: "Debt +43%", severity: "moderate" },
-            { id: "5", year: "Jun 2023", label: "Guidance Cut", severity: "moderate" },
-            { id: "6", year: "Nov 2023", label: "SEC Inquiry", severity: "severe" },
-          ]} />
+          <RedFlagTimeline flags={[
+            { id: "1", event_date: "2022-01", description: "Revenue Miss", flag_type: "revenue", severity: "moderate" },
+            { id: "2", event_date: "2022-04", description: "CFO Resigned", flag_type: "governance", severity: "high" },
+            { id: "3", event_date: "2022-09", description: "Auditor Changed", flag_type: "governance", severity: "high" },
+            { id: "4", event_date: "2023-02", description: "Debt +43%", flag_type: "debt", severity: "moderate" },
+            { id: "5", event_date: "2023-06", description: "Guidance Cut", flag_type: "earnings", severity: "moderate" },
+            { id: "6", event_date: "2023-11", description: "SEC Inquiry", flag_type: "governance", severity: "severe" },
+          ].map((flag) => ({ ...flag, period: null }))} />
         </VariantBlock>
 
         {/* 06 — NARRATIVE COMPARISON */}
@@ -222,17 +221,6 @@ export default function DesignSystemShowcase() {
             <CompanyCard name="Apple Inc." ticker="AAPL" score={88} risk="strong" lastAnalyzed="1 day ago" />
             <CompanyCard name="Satyam Computer Services" ticker="SAY" score={24} risk="high" lastAnalyzed="2 weeks ago" />
             <CompanyCard name="Generic Co." ticker="GCO" score={56} risk="moderate" lastAnalyzed="3 hours ago" />
-          </VariantBlock>
-        </div>
-
-        {/* 09 — RECOMMENDATION BOX */}
-        <SectionHeader title="09 — RECOMMENDATION BOX" />
-        <div className="flex flex-col gap-8 max-w-[800px]">
-          <VariantBlock label="Standard Box" width="w-full">
-            <RecommendationBox variant="standard" body={"Further investigation is advised before making investment or credit decisions.\nThe Corporate Integrity Score reflects publicly available information only\nand does not constitute financial advice."} />
-          </VariantBlock>
-          <VariantBlock label="Action Required Variant" width="w-full">
-            <RecommendationBox variant="action-required" body={"Further investigation is advised before making investment or credit decisions.\nThe Corporate Integrity Score reflects publicly available information only\nand does not constitute financial advice."} />
           </VariantBlock>
         </div>
 

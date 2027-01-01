@@ -34,3 +34,17 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
 export function deleteAccount(password: string): Promise<{ status: "ok" }> {
   return apiRequest<{ status: "ok" }>("/auth/me", { method: "DELETE", body: { password } })
 }
+
+export function createRecoveryCode(currentPassword: string): Promise<{ recovery_code: string }> {
+  return apiRequest<{ recovery_code: string }>("/auth/recovery-code", {
+    method: "POST",
+    body: { current_password: currentPassword },
+  })
+}
+
+export function recoverAccount(email: string, recoveryCode: string, newPassword: string): Promise<{ status: "ok" }> {
+  return apiRequest<{ status: "ok" }>("/auth/recover", {
+    method: "POST",
+    body: { email, recovery_code: recoveryCode, new_password: newPassword },
+  })
+}

@@ -4,22 +4,29 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import { Skeleton } from "../ui/Skeleton";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
+import type { RiskLevelId } from "@/types/analysis";
 
 interface IntegrityGaugeProps {
-  score: number;
+  /** null = no score. No number is shown, never 0. */
+  score: number | null;
+  /** The backend's verdict and band. The gauge never derives them from the number. */
+  verdict: string;
+  riskLevel: RiskLevelId | null;
+  limited?: boolean;
   lastAnalyzed: string;
   loading?: boolean;
   startAnimation?: boolean;
-  muted?: boolean;
 }
 
-function getRiskDetails(score: number) {
-  if (score <= 20) return { color: "text-risk-severe", stroke: "stroke-risk-severe", label: "SEVERE RISK" };
-  if (score <= 40) return { color: "text-risk-high", stroke: "stroke-risk-high", label: "HIGH RISK" };
-  if (score <= 60) return { color: "text-risk-moderate", stroke: "stroke-risk-moderate", label: "MODERATE RISK" };
-  if (score <= 80) return { color: "text-navy", stroke: "stroke-navy", label: "LOW RISK" };
-  return { color: "text-risk-strong", stroke: "stroke-risk-strong", label: "STRONG INTEGRITY" };
-}
+const RISK_STYLES: Record<RiskLevelId, { color: string; stroke: string }> = {
+  severe: { color: "text-risk-severe", stroke: "stroke-risk-severe" },
+  high: { color: "text-risk-high", stroke: "stroke-risk-high" },
+  moderate: { color: "text-risk-moderate", stroke: "stroke-risk-moderate" },
+  low: { color: "text-navy", stroke: "stroke-navy" },
+  strong: { color: "text-risk-strong", stroke: "stroke-risk-strong" },
+};
+
+const MUTED_STYLE = { color: "text-text-secondary", stroke: "stroke-text-secondary" };
 
 export function gaugeArc(progress: number, radius: number) {
   const circumference = 2 * Math.PI * radius;
@@ -33,11 +40,12 @@ export function gaugeArc(progress: number, radius: number) {
   };
 }
 
-export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimation = true, muted = false }: IntegrityGaugeProps) {
+export function IntegrityScoreGauge({ score, verdict, riskLevel, limited = false, lastAnalyzed, loading, startAnimation = true }: IntegrityGaugeProps) {
   const [currentScore, setCurrentScore] = useState(0);
   const [isDone, setIsDone] = useState(false);
   const [arcProgress, setArcProgress] = useState(0);
   const reducedMotion = useReducedMotion();
+  const target = score ?? 0;
 
   useEffect(() => {
     if (!startAnimation) {
@@ -48,8 +56,8 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
     }
 
     if (reducedMotion) {
-      setCurrentScore(score);
-      setArcProgress(score);
+      setCurrentScore(target);
+      setArcProgress(target);
       setIsDone(true);
       return;
     }
@@ -65,25 +73,25 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
       // --ease-out: cubic-bezier(0.0, 0.0, 0.2, 1.0) approximation (easeOutCirc / easeOutCubic)
       const easeOut = 1 - Math.pow(1 - progress, 3);
       
-      setCurrentScore(Math.floor(easeOut * score));
-      setArcProgress(easeOut * score);
+      setCurrentScore(Math.floor(easeOut * target * 10) / 10);
+      setArcProgress(easeOut * target);
 
       if (progress < 1) {
         req = requestAnimationFrame(animate);
       } else {
-        setCurrentScore(score);
-        setArcProgress(score);
+        setCurrentScore(target);
+        setArcProgress(target);
         setTimeout(() => setIsDone(true), 50); // 50ms delay for text fade in
       }
     };
 
     req = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(req);
-  }, [score, startAnimation, reducedMotion]);
+  }, [target, startAnimation, reducedMotion]);
 
-  const risk = muted
-    ? { color: "text-[#B0ADA7]", stroke: "stroke-[#B0ADA7]", label: "Limited Data" }
-    : getRiskDetails(score);
+  const risk = limited || !riskLevel ? MUTED_STYLE : RISK_STYLES[riskLevel];
+  const label = limited ? "Limited Data" : verdict;
+  const hasScore = score !== null;
 
   if (loading) {
     return (
@@ -103,13 +111,19 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
   return (
     <div
       className="flex flex-col items-center"
-      role="meter"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={score}
-      aria-valuetext={`${score} out of 100 — ${risk.label}`}
+      // A meter needs a value; without a score this is a plain labelled group.
+      role={hasScore ? "meter" : "group"}
+      aria-valuemin={hasScore ? 0 : undefined}
+      aria-valuemax={hasScore ? 100 : undefined}
+      aria-valuenow={hasScore ? score : undefined}
+      aria-valuetext={hasScore ? `${label}. ${score.toFixed(1)} out of 100` : undefined}
       aria-label="Corporate Integrity Score"
     >
+      {limited && (
+        <div className="font-sans text-[13px] font-semibold uppercase tracking-[0.07em] text-text-secondary mb-3">
+          Limited Data
+        </div>
+      )}
       <div className="relative w-[140px] h-[140px] md:w-[200px] md:h-[200px] flex items-center justify-center">
         <svg
           aria-hidden="true"
@@ -129,7 +143,7 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
             strokeLinecap="round"
           />
           {/* Foreground Arc */}
-          {startAnimation && arcProgress > 0 && (
+          {hasScore && startAnimation && arcProgress > 0 && (
             <circle
               cx="100"
               cy="100"
@@ -144,33 +158,35 @@ export function IntegrityScoreGauge({ score, lastAnalyzed, loading, startAnimati
           )}
         </svg>
 
-        <div aria-hidden="true" className="flex flex-col items-center justify-center z-10 -translate-y-1 md:translate-y-0">
-          <div className={`font-mono text-[40px] md:text-[56px] font-bold leading-none ${risk.color}`}>
-            {currentScore}
-          </div>
-          <div className="font-mono text-[14px] md:text-[18px] leading-tight text-[#7A786F] mt-1">
-            /100
-          </div>
-          
-          <div 
-            className={`font-sans text-[10px] md:text-[11px] leading-4 font-medium uppercase tracking-[0.07em] mt-1 md:mt-3 ${risk.color}`}
-            style={{
-              opacity: isDone ? 1 : 0,
-              transition: "opacity var(--duration-fast) var(--ease-out)"
-            }}
-          >
-            {risk.label}
-          </div>
+        <div className="flex flex-col items-center justify-center z-10 -translate-y-1 md:translate-y-0">
+          {hasScore ? (
+            <>
+              <div aria-hidden="true" className={`font-mono text-[36px] md:text-[48px] font-bold leading-none ${risk.color}`}>
+                {currentScore.toFixed(1)}
+              </div>
+              <div aria-hidden="true" className="font-mono text-[14px] md:text-[18px] leading-tight text-text-secondary mt-1">
+                /100
+              </div>
+            </>
+          ) : (
+            <div className="font-sans text-[13px] text-text-secondary">No score</div>
+          )}
+
+          {!limited && (
+            <div
+              className={`font-sans text-[10px] md:text-[11px] leading-4 font-medium uppercase tracking-[0.07em] mt-1 md:mt-3 ${risk.color}`}
+              style={{
+                opacity: isDone ? 1 : 0,
+                transition: "opacity var(--duration-fast) var(--ease-out)"
+              }}
+            >
+              {label}
+            </div>
+          )}
         </div>
       </div>
-      
-      <div 
-        className="font-sans text-[12px] text-[#7A786F] mt-6 md:mt-8"
-        style={{
-          opacity: isDone ? 1 : 0,
-          transition: "opacity var(--duration-fast) var(--ease-out) 30ms"
-        }}
-      >
+
+      <div className="font-sans text-[12px] text-text-secondary mt-6 md:mt-8">
         Last analyzed: {lastAnalyzed}
       </div>
     </div>

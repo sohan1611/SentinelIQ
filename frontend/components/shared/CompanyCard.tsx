@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "../ui/Badge";
 import type { RiskLevel } from "../ui/Badge";
 import Link from "next/link";
+import { formatTenth } from "./verdict";
 
 interface CompanyCardProps {
   name: string;
@@ -15,9 +16,10 @@ interface CompanyCardProps {
   href?: string;
   scoreDelta?: "increased" | "decreased" | null;
   onRemove?: () => void;
+  verdict?: string;
 }
 
-export function CompanyCard({ name, ticker, score, risk, lastAnalyzed, href = "#", scoreDelta = null, onRemove }: CompanyCardProps) {
+export function CompanyCard({ name, ticker, score, risk, lastAnalyzed, href = "#", scoreDelta = null, onRemove, verdict }: CompanyCardProps) {
   const [flashColor, setFlashColor] = useState<string>("transparent");
   const [displayScore, setDisplayScore] = useState<number | null>(score);
   const [scoreOpacity, setScoreOpacity] = useState(1);
@@ -63,11 +65,11 @@ export function CompanyCard({ name, ticker, score, risk, lastAnalyzed, href = "#
     >
       {/* Row 1: Name + Risk Badge */}
       <div className="flex justify-between items-start mb-1">
-        <div className="font-sans text-[14px] font-semibold text-text-primary line-clamp-1 pr-2">
+        <div className="min-w-0 font-sans text-[14px] font-semibold text-text-primary break-words pr-2">
           {name}
         </div>
         <div className="shrink-0">
-          <Badge risk={risk}>{risk.replace("-", " ")}</Badge>
+          <Badge risk={risk}>{verdict ?? risk.replace("-", " ")}</Badge>
         </div>
       </div>
       
@@ -83,7 +85,7 @@ export function CompanyCard({ name, ticker, score, risk, lastAnalyzed, href = "#
             transition: "opacity 150ms var(--ease-out)"
           }}
         >
-          {displayScore === null ? "—" : displayScore}
+          {formatTenth(displayScore)}
         </div>
       </div>
       
@@ -94,12 +96,12 @@ export function CompanyCard({ name, ticker, score, risk, lastAnalyzed, href = "#
         </div>
         <div className="flex items-center gap-3">
           {onRemove && (
-            <button onClick={onRemove} className="font-sans text-[12px] text-risk-high hover:underline">
+            <button onClick={onRemove} aria-label={`Remove ${name} from watchlist`} className="font-sans text-[12px] text-risk-high hover:underline">
               Remove
             </button>
           )}
-          <Link href={href} className="font-sans text-[12px] text-navy font-medium group-hover:underline active:underline">
-            View Report →
+          <Link href={href} aria-label={`${score === null ? "Analyze" : "View report for"} ${name}`} className="font-sans text-[12px] text-navy font-medium group-hover:underline active:underline">
+            {score === null ? "Analyze →" : "View Report →"}
           </Link>
         </div>
       </div>

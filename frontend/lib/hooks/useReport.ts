@@ -9,41 +9,30 @@ interface UseReportResult {
   error: string | null;
 }
 
-export function useReport(ticker: string, enabled: boolean): UseReportResult {
-  const [report, setReport] = useState<Report | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+/** `refreshKey` changes when a run completes, so the new report is fetched. */
+export function useReport(ticker: string, refreshKey: number = 0): UseReportResult {
+  const key = `${ticker}:${refreshKey}`
+  const [state, setState] = useState<{ key: string; report: Report | null; error: string | null } | null>(null)
 
   useEffect(() => {
-    if (!ticker || !enabled) {
-      setIsLoading(false)
-      return
-    }
+    if (!ticker) return
     let cancelled = false
 
-    setIsLoading(true)
-    setError(null)
-
     getReport(ticker)
-      .then((data) => {
-        if (!cancelled) setReport(data)
+      .then((report) => {
+        if (!cancelled) setState({ key, report, error: null })
       })
       .catch((err) => {
         if (cancelled) return
-        if (err instanceof ApiError && err.status === 404) {
-          setReport(null)
-        } else {
-          setError(err instanceof ApiError ? err.message : "Failed to load report.")
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
+        const missing = err instanceof ApiError && err.status === 404
+        setState({ key, report: null, error: missing ? null : err instanceof ApiError ? err.message : "Failed to load report." })
       })
 
     return () => {
       cancelled = true
     }
-  }, [ticker, enabled])
+  }, [ticker, key])
 
-  return { report, isLoading, error }
+  const current = state?.key === key ? state : null
+  return { report: current?.report ?? null, isLoading: !current, error: current?.error ?? null }
 }

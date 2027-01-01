@@ -59,7 +59,7 @@ function LoginForm() {
         <h1 className="font-sans text-[16px] font-semibold text-[#1A1A18] mb-1">
           SentinelIQ
         </h1>
-        <p className="font-sans text-[12px] text-[#B0ADA7]">
+        <p className="font-sans text-[12px] text-text-secondary">
           Corporate fraud intelligence.
         </p>
       </div>
@@ -145,7 +145,7 @@ function LoginForm() {
       </div>
 
       <div className="text-center mt-[20px]">
-        <span className="font-sans text-[13px] text-[#7A786F]">
+        <span className="font-sans text-[13px] text-text-secondary">
           Don&apos;t have an account?{" "}
         </span>
         <Link href={next ? `${ROUTES.register}?next=${encodeURIComponent(next)}` : ROUTES.register} className="font-sans text-[13px] text-[#1C3558] hover:underline">

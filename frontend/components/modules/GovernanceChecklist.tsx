@@ -2,7 +2,8 @@ import * as React from "react";
 import { Badge } from "../ui/Badge";
 import { Skeleton } from "../ui/Skeleton";
 import type { RedFlag } from "@/types/analysis";
-import { normalizeSeverity, flagDate } from "@/lib/utils/redFlag";
+import { normalizeSeverity, flagEventDate } from "@/lib/utils/redFlag";
+import { NewsSourceDetail } from "./FlagSources";
 
 interface GovernanceChecklistProps {
   flags: RedFlag[];
@@ -28,7 +29,7 @@ export function GovernanceChecklist({ flags, loading }: GovernanceChecklistProps
       <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-6 flex items-center gap-3">
         <div className="w-2 h-2 rounded-full bg-risk-strong shrink-0" />
         <span className="font-sans text-[13px] text-[#1A1A18]">
-          No governance red flags were detected in this analysis.
+          No governance events were detected in the monitored news coverage. This does not show that controls are sound.
         </span>
       </div>
     );
@@ -43,9 +44,15 @@ export function GovernanceChecklist({ flags, loading }: GovernanceChecklistProps
         >
           <div className="flex flex-col gap-1">
             <div className="font-sans text-[13px] text-[#1A1A18] leading-[1.5]">{flag.description}</div>
-            <div className="font-mono text-[11px] text-[#B0ADA7]">{flagDate(flag)}</div>
+            <div className="font-mono text-[11px] text-text-secondary">{flagEventDate(flag)}</div>
+            {flag.news_source ? (
+              <NewsSourceDetail source={flag.news_source} />
+            ) : (
+              <div className="font-sans text-[12px] text-text-secondary">No publisher, quote or source link was recorded.</div>
+            )}
           </div>
-          <div className="shrink-0">
+          <div className="shrink-0 flex flex-col items-end gap-1">
+            <Badge risk="analyzing">Unverified</Badge>
             <Badge risk={normalizeSeverity(flag.severity)}>{flag.severity.toUpperCase()}</Badge>
           </div>
         </div>

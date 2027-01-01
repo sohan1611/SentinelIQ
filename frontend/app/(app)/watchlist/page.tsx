@@ -8,9 +8,7 @@ import { Button } from "@/components/ui/Button"
 import { Skeleton } from "@/components/ui/Skeleton"
 import { CompanyCard } from "@/components/shared/CompanyCard"
 import { useWatchlist } from "@/lib/hooks/useWatchlist"
-import { getRiskLevel, getRiskLabel } from "@/lib/utils/riskLabel"
-import { getScoreColor } from "@/lib/utils/scoreColor"
-import { formatScore } from "@/lib/utils/formatNumber"
+import { formatTenth, verdictColor, verdictLevel, watchVerdict } from "@/components/shared/verdict"
 import { formatRelativeTime } from "@/lib/utils/formatDate"
 import { ROUTES } from "@/lib/constants/routes"
 import { ApiError } from "@/types/api"
@@ -71,7 +69,7 @@ export default function WatchlistPage() {
               Compare Selected ({selected.size})
             </Button>
           )}
-          <Button variant="secondary" className="!text-[13px]" onClick={() => router.push(ROUTES.search)}>
+          <Button variant="secondary" className="!text-[13px]" onClick={() => router.push(`${ROUTES.search}?intent=watch`)}>
             Add company +
           </Button>
         </div>
@@ -96,14 +94,14 @@ export default function WatchlistPage() {
       ) : error ? (
         <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center justify-center text-center">
           <div className="font-sans text-[14px] text-[#B03028] mb-1">Couldn&apos;t load your watchlist.</div>
-          <div className="font-sans text-[12px] text-[#7A786F]">{error}</div>
+          <div className="font-sans text-[12px] text-text-secondary">{error}</div>
         </div>
       ) : items.length === 0 ? (
         <div className="bg-[#FFFFFF] border border-[#E3DFD8] rounded-[8px] p-10 flex flex-col items-center justify-center text-center">
           <div className="font-sans text-[14px] text-[#1A1A18] mb-1">Your watchlist is empty.</div>
-          <div className="font-sans text-[13px] text-[#7A786F] mb-4">Search for a company to run its first integrity analysis.</div>
-          <Link href={ROUTES.search} className="font-sans text-[13px] text-[#1C3558] hover:underline">
-            Investigate a company →
+          <div className="font-sans text-[13px] text-text-secondary mb-4">Search for a company to watch. Watching needs no analysis and uses no credit.</div>
+          <Link href={`${ROUTES.search}?intent=watch`} className="font-sans text-[13px] text-[#1C3558] hover:underline">
+            Add a company →
           </Link>
         </div>
       ) : (
@@ -118,8 +116,9 @@ export default function WatchlistPage() {
                   name={item.company.name}
                   ticker={item.company.ticker}
                   score={score}
-                  risk={score !== null ? getRiskLevel(score) : "analyzing"}
-                  lastAnalyzed={formatRelativeTime(item.company.last_analyzed)}
+                  risk={verdictLevel(watchVerdict(item))}
+                    verdict={watchVerdict(item)}
+                  lastAnalyzed={formatRelativeTime(item.latest_run_at ?? item.company.last_analyzed)}
                   href={ROUTES.company(item.company.ticker)}
                   onRemove={() => handleRemove(item.company.ticker, item.company.name)}
                 />
@@ -133,12 +132,12 @@ export default function WatchlistPage() {
               <thead>
                 <tr className="border-b border-[#E3DFD8]">
                   <th className="w-[5%] py-3 px-4"></th>
-                  <th className="w-[23%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">COMPANY</th>
-                  <th className="w-[10%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">TICKER</th>
-                  <th className="w-[14%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">INTEGRITY SCORE</th>
-                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">RISK LEVEL</th>
-                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]">LAST ANALYZED</th>
-                  <th className="w-[18%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[#7A786F]"></th>
+                  <th className="w-[23%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">COMPANY</th>
+                  <th className="w-[10%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">TICKER</th>
+                  <th className="w-[14%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">INTEGRITY SCORE</th>
+                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">RISK LEVEL</th>
+                  <th className="w-[15%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary">LAST ANALYZED</th>
+                  <th className="w-[18%] py-3 px-4 text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-text-secondary"></th>
                 </tr>
               </thead>
               <tbody>
@@ -163,22 +162,19 @@ export default function WatchlistPage() {
                       <td className="px-4 font-sans text-[14px] font-semibold text-[#1A1A18] truncate">{item.company.name}</td>
                       <td className="px-4 font-mono text-[12px] text-[#1C3558]">{item.company.ticker}</td>
                       <td className="px-4 font-mono text-[16px] font-bold">
-                        <span style={{ color: analyzed ? getScoreColor(score) : "#B0ADA7" }}>{formatScore(score)}</span>
+                        <span style={{ color: verdictColor(watchVerdict(item)) }}>{formatTenth(score)}</span>
                       </td>
                       <td className="px-4">
-                        {analyzed ? (
-                          <Badge risk={getRiskLevel(score)}>{getRiskLabel(score)}</Badge>
-                        ) : (
-                          <span className="font-sans text-[12px] text-[#B0ADA7]">Not analyzed</span>
-                        )}
+                        <Badge risk={verdictLevel(watchVerdict(item))}>{watchVerdict(item)}</Badge>
                       </td>
-                      <td className="px-4 font-sans text-[12px] text-[#7A786F]">{formatRelativeTime(item.company.last_analyzed)}</td>
+                      <td className="px-4 font-sans text-[12px] text-text-secondary">{formatRelativeTime(item.latest_run_at ?? item.company.last_analyzed)}</td>
                       <td className="px-4 text-right">
                         <div className="flex items-center justify-end gap-4">
-                          <Link href={ROUTES.company(item.company.ticker)} className="font-sans text-[12px] text-[#1C3558] hover:underline">
+                          <Link href={ROUTES.company(item.company.ticker)} aria-label={`${analyzed ? "View report for" : "Analyze"} ${item.company.name}`} className="font-sans text-[12px] text-[#1C3558] hover:underline">
                             {analyzed ? "View Report →" : "Analyze →"}
                           </Link>
                           <button
+                            aria-label={`Remove ${item.company.name} from watchlist`}
                             onClick={() => handleRemove(item.company.ticker, item.company.name)}
                             className="font-sans text-[12px] text-[#B03028] hover:underline"
                           >

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { buildForensicsCsv } from "./exportCsv"
-import type { ModuleDetails } from "@/types/analysis"
+import type { AnalysisResultWithFlags, ModuleDetails } from "@/types/analysis"
 
 describe("buildForensicsCsv", () => {
   it("emits only the header block plus a fallback message when there is no series data", () => {
@@ -75,5 +75,36 @@ describe("buildForensicsCsv", () => {
   it("leaves a plain alphanumeric field unquoted", () => {
     const csv = buildForensicsCsv("ACME", "2026-07-05T00:00:00Z", null)
     expect(csv).toContain("ACME,2026-07-05T00:00:00Z")
+  })
+})
+
+describe("buildForensicsCsv safety and coverage", () => {
+  const analysis: AnalysisResultWithFlags = {
+    id: "run-1", company_id: "c", run_at: "2026-08-04T10:00:00", integrity_score: 65,
+    financial_score: null, cashflow_score: null, governance_score: 65, earnings_score: null,
+    news_score: 50, narrative_score: 60, module_details: null, status: "complete",
+    red_flags: [
+      { id: "1", flag_type: "restatement", severity: "moderate", period: "2016", event_date: null,
+        description: "=HYPERLINK(\"x\") no formal amendment on record" },
+      { id: "2", flag_type: "governance", severity: "high", period: null, event_date: null, description: "@SUM(A1)" },
+    ],
+  }
+
+  it("neutralises text cells that look like formulas and leaves numbers alone", () => {
+    const csv = buildForensicsCsv("+ACME", "2026-08-04", { revenue: { divergences: [{ period: "-2025", divergence: -0.5 }] } }, analysis)
+    expect(csv).toContain("'+ACME,")
+    expect(csv).toContain("'-2025,-0.5")
+    expect(csv).toContain("\"'=HYPERLINK(")
+    expect(csv).toContain("'@SUM(A1)")
+  })
+
+  it("includes the assessment and neutral flag labels", () => {
+    const csv = buildForensicsCsv("ACME", "2026-08-04", null, analysis)
+    expect(csv).toContain("Verdict,Limited Data")
+    expect(csv).toContain("Run ID,run-1")
+    expect(csv).toContain("Formula version,not recorded")
+    expect(csv).toContain("Reported difference,moderate,filing")
+    expect(csv).toContain("Governance news,high,unverified")
+    expect(csv).toContain("No forensic series data is available")
   })
 })

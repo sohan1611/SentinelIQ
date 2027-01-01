@@ -11,10 +11,10 @@ BASE_WEIGHTS: dict[str, float] = {
 
 
 class FraudScorer:
-    def compute_integrity_score(self, scores: dict, period_count: int = 0) -> tuple[float, str]:
+    def compute_integrity_score(self, scores: dict, period_count: int = 0) -> tuple[float | None, str]:
         available = {k: v for k, v in scores.items() if k in BASE_WEIGHTS and v is not None}
         if not available:
-            return 50.0, "low"
+            return None, "low"
 
         total_weight = sum(BASE_WEIGHTS[k] for k in available)
         weighted_sum = sum(BASE_WEIGHTS[k] * v for k, v in available.items())

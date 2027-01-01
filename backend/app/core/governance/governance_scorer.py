@@ -1,5 +1,6 @@
 import re
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -48,6 +49,27 @@ def _is_grounded(quote: Optional[str], source_text: str) -> bool:
     return _normalize(quote) in _normalize(source_text)
 
 
+_EVENT_DATE_FORMATS = (
+    ("%Y-%m-%d", "%Y-%m-%d"), ("%Y-%m", "%Y-%m"), ("%Y", "%Y"),
+    ("%B %d, %Y", "%Y-%m-%d"), ("%b %d, %Y", "%Y-%m-%d"),
+    ("%d %B %Y", "%Y-%m-%d"), ("%d %b %Y", "%Y-%m-%d"),
+    ("%B %Y", "%Y-%m"), ("%b %Y", "%Y-%m"),
+)
+
+
+def parse_event_date(value: Optional[str]) -> Optional[str]:
+    """A real date, month or year, normalised; None for "Not specified" and the like."""
+    text = str(value or "").strip()
+    for source_format, output_format in _EVENT_DATE_FORMATS:
+        try:
+            parsed = datetime.strptime(text, source_format)
+        except ValueError:
+            continue
+        if 1900 <= parsed.year <= datetime.now(timezone.utc).year:
+            return parsed.strftime(output_format)
+    return None
+
+
 class GovernanceEvent(BaseModel):
     """Validated shape for a single governance event returned by Gemini (M-5, Phase 14).
 
@@ -80,9 +102,9 @@ class GovernanceEvent(BaseModel):
 
 
 class GovernanceScorer:
-    async def analyze(self, company_name: str, news_text: str) -> tuple[float, list[dict], dict]:
+    async def analyze(self, company_name: str, news_text: str) -> tuple[float | None, list[dict], dict]:
         if len(news_text.strip()) < MIN_NEWS_TEXT_LENGTH:
-            return 50.0, [], {
+            return None, [], {
                 "model_id": None,
                 "prompt": None,
                 "raw_response": None,
@@ -106,12 +128,9 @@ class GovernanceScorer:
             "low_confidence": False,
         }
 
-        if events is None:
-            provenance_record["low_confidence"] = True
-            return 50.0, [], provenance_record
-
         if not isinstance(events, list):
-            events = []
+            provenance_record["low_confidence"] = True
+            return None, [], provenance_record
 
         score = 100.0
         flags = []
@@ -145,7 +164,8 @@ class GovernanceScorer:
                 # secondary, clearly-separated context, never the primary claim.
                 "description": event.source_quote,
                 "ai_summary": event.description,
-                "period": event.event_date_approx[:20] if event.event_date_approx else None,
+                "period": parse_event_date(event.event_date_approx),
+                "event_date": parse_event_date(event.event_date_approx),
                 "source_quote": event.source_quote,
             })
 

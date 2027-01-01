@@ -63,6 +63,14 @@ def _normalize_cik(cik: str | int) -> str:
     return str(cik).zfill(10)
 
 
+def filing_url(cik: str | int | None, accession: str | None) -> str | None:
+    """The SEC index page for one filing, or None if it cannot be built."""
+    if not cik or not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession or ""):
+        return None
+    folder = accession.replace("-", "")
+    return f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{folder}/{accession}-index.htm"
+
+
 async def _fetch_ticker_cik_map() -> dict[str, str]:
     cache_key = "edgar:ticker_cik_map"
     cached = cache.get(cache_key)

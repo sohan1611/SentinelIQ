@@ -115,6 +115,16 @@
     print-color-adjust: exact !important;
   }
   
+  /* Keep a card or flag on one page; show where evidence links point. */
+  .print-card, .rounded-card {
+    break-inside: avoid;
+  }
+
+  a.evidence-link::after {
+    content: " (" attr(href) ")";
+    overflow-wrap: anywhere;
+  }
+
   @page {
     margin: 2.5cm;
   }

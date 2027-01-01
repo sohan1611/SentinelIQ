@@ -32,7 +32,7 @@ export default function Error({
           Something went wrong.
         </h1>
 
-        <p className="font-sans text-[14px] text-[#7A786F] max-w-[380px] mx-auto mb-8 leading-[1.6]">
+        <p className="font-sans text-[14px] text-text-secondary max-w-[380px] mx-auto mb-8 leading-[1.6]">
           We hit an unexpected error. Please try again — if it keeps happening, <SupportLink />.
         </p>
 
