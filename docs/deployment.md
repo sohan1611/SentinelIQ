@@ -8,7 +8,7 @@ connections, and deployment secrets.
 
 | Service | URL |
 |---|---|
-| Frontend (canonical Vercel origin) | `https://sentineliq-sohanmandal1611-7709s-projects.vercel.app` |
+| Frontend (canonical Vercel origin) | `https://sentineliq-app.vercel.app` |
 | Backend (Render, behind Cloudflare) | `https://sentineliq-y27m.onrender.com` |
 
 Set Render's `FRONTEND_URL` to the canonical frontend origin with no trailing
@@ -16,12 +16,14 @@ slash. FastAPI uses it for its CORS allowlist and to choose secure cookie settin
 
 ### Vercel aliases
 
-An alias assigned with `vercel alias set <deployment> <alias>` is pinned to a
-deployment. Older deployments can serve stale copy and still call the backend directly
-from the browser. The historical aliases include `sentineliq-ai.vercel.app`,
-`sentineliq-io.vercel.app`, `sentineliq-app`, and `sentineliqhq`, plus a duplicate-name
-alias. Use the canonical origin to access or share the app. Run `vercel alias ls` to
-inspect current alias targets.
+`sentineliq-app.vercel.app` is a project domain, so it always serves the latest
+production deployment. `frontend-mocha-three-o2mz4ia300.vercel.app` is the name Vercel
+generated when the project was created as "frontend", and it still resolves.
+
+An alias assigned with `vercel alias set <deployment> <alias>` is instead pinned to one
+deployment and can serve stale copy. The historical pinned aliases include
+`sentineliq-ai.vercel.app`, `sentineliq-io.vercel.app`, and `sentineliqhq.vercel.app`.
+Share only the canonical origin.
 
 ## 1. Neon database
 

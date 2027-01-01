@@ -161,3 +161,8 @@ no transcripts, never any secrets.
 - Task: Phase 69 docs accuracy — README, architecture, deployment (proxy/env vars + relaunch checklist), api-reference, data-sources, scoring-methodology, data-retention, methodology/data-sources pages, PROJECT_STATE.
 - Codex: updated all ten files; tsc clean.
 - Review: verified pass — read section structure and key claims against code (env vars, endpoints, safe mode, alias history retained); no personal data. CLAUDE.md Phase 69 amendment written by Claude.
+
+## 2027-01-01 10:45 — Work order 14 (Claude → Codex)
+- Task: auth robustness — case-insensitive emails, over-long password 500, name cap, concurrent signup race, stale Neon pool connections.
+- Codex: implemented all five with a new test file.
+- Review: verified pass — 390 backend tests, `npm run build`, migrations, and live signup/login/duplicate/race/DB-restart checks through the proxy on local Postgres.

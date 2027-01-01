@@ -23,7 +23,18 @@ class UserBase(BaseModel):
     full_name: Optional[str] = None
 
 class UserCreate(UserBase):
+    full_name: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]] = None
     password: str
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, email: str) -> str:
+        return email.strip().lower()
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, full_name: Optional[str]) -> Optional[str]:
+        return full_name or None
 
     @field_validator("password")
     @classmethod

@@ -2,7 +2,7 @@
 
 SentinelIQ screens public companies for accounting and governance red flags. Search by company name or ticker to get a **Corporate Integrity Score (0–100)**, supporting evidence, and an analyst-style report.
 
-**Live app** · [Open SentinelIQ](https://sentineliq-sohanmandal1611-7709s-projects.vercel.app)
+**Live app** · [Open SentinelIQ](https://sentineliq-app.vercel.app)
 
 ## What it analyzes
 

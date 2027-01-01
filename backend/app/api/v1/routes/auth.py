@@ -4,8 +4,9 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import delete
+from sqlalchemy import delete, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 import bcrypt
@@ -25,10 +26,14 @@ from app.schemas.user import AccountDelete, MAX_PASSWORD_BYTES, PasswordChange, 
 from app.services.audit_log import log_action
 
 router = APIRouter()
+REGISTRATION_UNAVAILABLE = "Registration unavailable for this email address."
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    password_bytes = plain_password.encode("utf-8")
+    if len(password_bytes) > MAX_PASSWORD_BYTES:
+        return False
+    return bcrypt.checkpw(password_bytes, hashed_password.encode("utf-8"))
 
 
 def get_password_hash(password: str) -> str:
@@ -109,18 +114,17 @@ async def _confirm_current_password(db: AsyncSession, user_id: uuid.UUID, passwo
 
 @router.post("/register", dependencies=[Depends(rate_limit("register", 5))])
 async def register(user_in: UserCreate, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == user_in.email))
+    result = await db.execute(select(User).where(func.lower(User.email) == user_in.email))
     user = result.scalars().first()
     if user:
-        raise HTTPException(
-            status_code=400,
-            detail="Registration unavailable for this email address.",
-        )
+        raise HTTPException(status_code=400, detail=REGISTRATION_UNAVAILABLE)
     # E-1 scaffolding: every user gets exactly one personal org, whose id
     # matches their own user id (see the 0008 migration's backfill for why
     # this 1:1 shape avoids needing a temporary id-correlation step).
     new_id = uuid.uuid4()
-    org = Organization(id=new_id, name=f"{user_in.full_name or user_in.email}'s Organization")
+    suffix = "'s Organization"
+    owner_name = user_in.full_name or user_in.email[:255 - len(suffix)]
+    org = Organization(id=new_id, name=owner_name + suffix)
     user = User(
         id=new_id,
         email=user_in.email,
@@ -131,7 +135,11 @@ async def register(user_in: UserCreate, request: Request, response: Response, db
     )
     db.add(org)
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=REGISTRATION_UNAVAILABLE) from None
     await db.refresh(user)
 
     token = create_access_token(
@@ -145,7 +153,12 @@ async def register(user_in: UserCreate, request: Request, response: Response, db
 
 @router.post("/login", dependencies=[Depends(rate_limit("login", 10))])
 async def login(request: Request, response: Response, db: AsyncSession = Depends(get_db), form_data: OAuth2PasswordRequestForm = Depends()):
-    result = await db.execute(select(User).where(User.email == form_data.username))
+    username = form_data.username.strip()
+    result = await db.execute(
+        select(User)
+        .where(func.lower(User.email) == username.lower())
+        .order_by((User.email == username).desc(), User.created_at)
+    )
     user = result.scalars().first()
     if not user or not verify_password(form_data.password, user.hashed_pw):
         raise HTTPException(status_code=400, detail="Incorrect email or password")
